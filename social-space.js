@@ -957,7 +957,7 @@ function blankCard(o){ return Object.assign({ id:uid("c"), ideaId:null, idea:"",
 /* ------------------------------------------------------------ module state */
 let SPACE=null, S=null, IDEAS=[], CARDS=[], REG=DEFAULT_REG, HOST=null, R=null, OPT={};
 let TAB="summary", CHARTMODE="bar";
-const FILTERS = { period:"month", from:"", to:"", vtypes:null, platforms:null };
+const FILTERS = { period:"thismonth", from:"", to:"", vtypes:null, platforms:null };   // opens on this month: the 1st → today
 let IDEA_WHO = "";   // Summary → Ideas submitted: one person, or "" for everyone
 /* filter chips folded away under one "🔎 Filters · … ▾" line (stays open once opened) */
 const FDROP_OPEN = {};
@@ -1172,7 +1172,7 @@ function moveCard(c,to){ if(!canEdit()){ toast("You can view this space but not 
 
 /* Summary date range. Presets count today as a day ("Last 7 days" = today and the 6 before it);
    "custom" uses FILTERS.from / FILTERS.to, both inclusive. */
-const PERIODS = [["week","Last 7 days"],["month","Last 30 days"],["quarter","Last 90 days"],["thismonth","This month"],["lastmonth","Last month"],["custom","Custom range"]];
+const PERIODS = [["thismonth","This month"],["lastmonth","Last month"],["week","Last 7 days"],["month","Last 30 days"],["quarter","Last 90 days"],["custom","Custom range"]];
 function periodRange(){
   const t=today(), d=new Date(t+"T00:00:00");
   switch(FILTERS.period){
@@ -1189,7 +1189,12 @@ function periodEnd(){ return periodRange().to; }
 const inPeriod = d => { if(!d) return false; const r=periodRange(); return d>=r.from && d<=r.to; };
 const periodDays = () => { const r=periodRange(); return days(r.from, r.to)+1; };
 // the same number of days just before the range, for "vs previous period"
-function prevRange(){ const r=periodRange(), n=periodDays(); return { from:addDays(r.from,-n), to:addDays(r.from,-1) }; }
+function prevRange(){ const r=periodRange(), n=periodDays();
+  if(FILTERS.period==="thismonth"||FILTERS.period==="lastmonth"){   // a month: the same days of the month before (1–5 Dec → 1–5 Nov)
+    const f=new Date(r.from+"T00:00:00"), pf=new Date(f.getFullYear(), f.getMonth()-1, 1), pe=new Date(f.getFullYear(), f.getMonth(), 0);
+    const end=FILTERS.period==="lastmonth" ? pe : new Date(pf.getFullYear(), pf.getMonth(), Math.min(Number(r.to.slice(8)), pe.getDate()));
+    return { from:iso(pf), to:iso(end) }; }
+  return { from:addDays(r.from,-n), to:addDays(r.from,-1) }; }
 const dmyY = s => s ? new Date(s+"T00:00:00").toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"}) : "—";
 function periodLabel(){ const p=PERIODS.find(x=>x[0]===FILTERS.period); return p && FILTERS.period!=="custom" ? p[1] : rangeText(); }
 function rangeText(r){ r=r||periodRange(); const y=r.from.slice(0,4)===r.to.slice(0,4); return (y?dmy(r.from):dmyY(r.from))+" – "+dmyY(r.to); }
@@ -1290,32 +1295,47 @@ function weekly(series, weeks){
   return out;
 }
 
-// every published post, from YouTube (live) and from cards (manual), in one shape
-function postRows(){
-  const rows = [];
-  LIVE.posts.forEach(p=>{
+// every post the platforms report (synced), in one shape — for matching numbers to cards, Compare and "Cards from published posts"
+function syncedRows(){
+  return LIVE.posts.map(p=>{
     const plat = p.platform==="youtube" ? "yt" : p.platform==="instagram" ? "ig" : p.platform;
     const vt = {"Short":"short","Long video":"long","Live":"live","Reel":"reel","Carousel":"carousel","Image":"image"}[p.post_type] || "long";
     const c = plat==="yt" ? cardForVideo(p.external_id) : plat==="ig" ? cardForIg(p.url) : null;
-    rows.push({ key:"v:"+p.external_id, live:true, platform:plat, vtype:vt, title:p.title, url:p.url, thumb:p.thumbnail,
+    return { key:"v:"+p.external_id, live:true, platform:plat, vtype:vt, title:p.title, url:p.url, thumb:p.thumbnail,
       date:p.published_at ? iso(new Date(p.published_at)) : null, views:p.views, likes:p.likes, comments:p.comments, shares:p.shares,
       watch:p.avg_view_s!=null ? mmss(p.avg_view_s) : null, viewed:p.avg_view_pct, card:c,
       watchMin:p.watch_minutes, dur:p.duration_s, at:p.published_at, avgS:p.avg_view_s, reach:p.impressions,
       gained: p.followers_gained!=null ? p.followers_gained : ((S.typedFollows||{})["v:"+p.external_id] ?? null),
-      gainedTyped: p.followers_gained==null && (S.typedFollows||{})["v:"+p.external_id]!=null });
+      gainedTyped: p.followers_gained==null && (S.typedFollows||{})["v:"+p.external_id]!=null };
   });
-  // a Live card with no post link can't be matched to its synced post — where the platform reports that kind of post
-  // itself (Shorts, Reels, long videos, posts), the synced numbers already include it, so the card isn't counted again
-  const synced = { yt: LIVE.posts.some(p=>p.platform==="youtube"), ig: LIVE.posts.some(p=>p.platform==="instagram") };
-  const reported = c => plats(c).every(pl=> synced[pl] && (pl==="yt" ? ["short","reel","long"].includes(c.vtype)
-    : ["short","reel","image","carousel"].includes(c.vtype) || (!fmtOf(c).video && !/story|live|community/i.test(c.vtype+" "+fmtOf(c).name))));
+}
+// the synced post behind one platform of a card (by its link), or null
+function syncedFor(c, pl){ const u=linkOf(c,pl);
+  if(pl==="yt"){ const id=ytId(u); return id ? LIVE.posts.find(p=>p.platform==="youtube"&&p.external_id===id) || null : null; }
+  if(pl==="ig"){ const k=igCode(u); return k ? LIVE.posts.find(p=>p.platform==="instagram"&&igCode(p.url)===k) || null : null; }
+  return null; }
+/* 📊 WHAT THE ANALYSIS COUNTS: only green cards — the ones marked Live (published) in Content Process / the Schedule —
+   on the day they sit on the Schedule calendar. A card going to YouTube and Instagram counts once on each (YT Short +
+   Insta Reel). Views, likes… come from that card's linked post when the sync has it, else from the card. A post on the
+   platform with no green card is NOT counted: the team decides what's published by turning the card green. */
+function postRows(){
+  const rows=[];
   CARDS.filter(c=>c.stage==="published").forEach(c=>{
-    if(livePost(c)) return;                          // already listed from the synced posts
-    if(reported(c)) return;                          // the platform counts it (the card just has no link yet)
-    rows.push({ key:"c:"+c.id, live:false, platform:c.platform, vtype:c.vtype, title:c.pre.title||c.idea, url:c.post.postUrl||"",
-      thumb:null, date:c.published, views:c.metrics?.views, likes:c.metrics?.likes, comments:c.metrics?.comments,
-      shares:c.metrics?.shares, watch:c.metrics?.watch||null, viewed:null, ctr:c.metrics?.ctr, card:c,
-      avgS:parseDur(c.metrics?.watch), dur:null, at:null, watchMin:null, gained:null, reach:null });
+    const date=c.scheduled||c.published||null;
+    plats(c).forEach(pl=>{
+      let vt = pl==="ig" && c.vtype==="short" ? "reel" : pl==="yt" && c.vtype==="reel" ? "short" : c.vtype;
+      // a type the team made (Poster, Community post…): a picture post → Insta Post / YT Community post; a video → long video
+      if(!["short","reel","long","live","image","carousel","story","community"].includes(vt)) vt = /story/i.test(vt) ? "story" : /webinar|live/i.test(vt+" "+fmtOf(c).name) ? "live" : fmtOf(c).video ? "long" : "image";
+      const p=syncedFor(c, pl), m=c.metrics||{};
+      rows.push({ key:"c:"+c.id+":"+pl, fkey:p?"v:"+p.external_id:"", live:!!p, platform:pl, vtype:vt, title:c.pre.title||c.idea, url:linkOf(c,pl)||(p&&p.url)||"",
+        thumb:p?p.thumbnail:null, date, card:c,
+        views:p?p.views:m.views, likes:p?p.likes:m.likes, comments:p?p.comments:m.comments, shares:p?p.shares:m.shares,
+        watch:p&&p.avg_view_s!=null?mmss(p.avg_view_s):(m.watch||null), viewed:p?p.avg_view_pct:null, ctr:m.ctr,
+        avgS:p&&p.avg_view_s!=null?p.avg_view_s:parseDur(m.watch), dur:p?p.duration_s:null, at:p?p.published_at:null,
+        watchMin:p?p.watch_minutes:null, reach:p?p.impressions:null,
+        gained: p ? (p.followers_gained!=null ? p.followers_gained : ((S.typedFollows||{})["v:"+p.external_id] ?? null)) : null,
+        gainedTyped: !!p && p.followers_gained==null && (S.typedFollows||{})["v:"+p.external_id]!=null });
+    });
   });
   return rows;
 }
@@ -2038,7 +2058,7 @@ function postsSection(){
         <td class="vol">${e!=null?r1(e)+"%":"—"}</td>
         <td class="vol">${(()=>{ const typable = r.live && r.platform==="ig" && r.vtype==="reel" && (r.gainedTyped || r.gained==null);
           const shown = r.gained!=null ? `<b>+${fmt(r.gained)}</b>${r.gainedTyped?` <span title="Typed in from Instagram Insights">✎</span>`:""}` : "—";
-          return typable && canEdit() ? `<button class="cbtn ${r.gained!=null?"has":""}" data-typefollow="${esc(r.key)}" title="Instagram doesn't share Reels' follows — type the number from Insights → Follows">${r.gained!=null?shown:"+ add"}</button>` : shown; })()}</td>
+          return typable && canEdit() ? `<button class="cbtn ${r.gained!=null?"has":""}" data-typefollow="${esc(r.fkey||r.key)}" title="Instagram doesn't share Reels' follows — type the number from Insights → Follows">${r.gained!=null?shown:"+ add"}</button>` : shown; })()}</td>
         <td class="vol">${r.watch||"—"}</td>
         <td class="vol">${r.viewed!=null?Math.round(r.viewed)+"%":`<span style="color:var(--ink-3)">${r.live?"pending":"n/a"}</span>`}</td>
         <td>${c?(gResearch(c.pre)?`<span class="badge good">full</span>`:`<span class="badge crit">skipped</span>`):`<span class="badge mute">no card</span>`}</td>
@@ -2233,7 +2253,7 @@ function driversSection(){
    Put an Instagram post next to a YouTube video (same reel posted twice, or any two)
    and see which did better on each measure. */
 let CMP={ig:"", yt:""};
-const cmpRows=()=>postRows().filter(r=>r.live && r.date).sort((a,b)=>b.date.localeCompare(a.date));
+const cmpRows=()=>syncedRows().filter(r=>r.date).sort((a,b)=>b.date.localeCompare(a.date));
 const words=t=>new Set(String(t||"").toLowerCase().replace(/#\S+/g," ").match(/[a-z0-9ऀ-ॿ]{3,}/g)||[]);
 function suggestPairs(rows){
   const ig=rows.filter(r=>r.platform==="ig").slice(0,120), yt=rows.filter(r=>r.platform==="yt").slice(0,200), out=[];
@@ -2405,7 +2425,7 @@ function monthChoices(){ const out=[], d=new Date(); d.setDate(1); for(let i=0;i
 // remember the chosen range and month for this browser tab, so a refresh keeps them
 function saveRange(){ try{ sessionStorage.setItem("sx-range", JSON.stringify({ p:FILTERS.period, f:FILTERS.from, t:FILTERS.to, m:MONTH })); }catch(_){ } }
 function loadRange(){ try{ const o=JSON.parse(sessionStorage.getItem("sx-range")||"null"); if(!o) return;
-  if(PERIODS.some(x=>x[0]===o.p)) FILTERS.period=o.p; FILTERS.from=o.f||""; FILTERS.to=o.t||""; MONTH=o.m||""; }catch(_){ } }
+  MONTH=o.m||""; }catch(_){ } }   // the date range always starts again on this month (the 1st → today)
 loadRange();
 function renderSummary(){
   const vI=IDEAS.filter(platOK), vC=CARDS.filter(platOK);   // Summary platform switch
@@ -3547,7 +3567,7 @@ function applyResearch(pre,r){   // pre = a card's .pre, or an idea (same field 
 const REB = { from:"2026-10-01", to:"" };
 const cleanTitle = t => String(t||"").replace(/\s*#[\p{L}\p{N}_]+/gu,"").replace(/\s{2,}/g," ").trim();
 function rebuildPlan(from, to){
-  const rows=postRows().filter(r=>r.live && r.date && r.date>=from && r.date<=to && !r.card).sort((a,b)=>(a.at||"").localeCompare(b.at||""));
+  const rows=syncedRows().filter(r=>r.date && r.date>=from && r.date<=to && !r.card).sort((a,b)=>(a.at||"").localeCompare(b.at||""));
   const used=new Set(), plan=[];
   rows.forEach(r=>{ if(used.has(r.key)) return; used.add(r.key);
     let twin=null;
