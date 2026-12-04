@@ -611,6 +611,16 @@ details.manual>summary{cursor:pointer;font-size:12.5px;font-weight:600;color:var
 .tk-seg button{padding:6px 14px;font-size:12px}
 .tk-labs{display:flex;flex-wrap:wrap;gap:6px}.tk-lab{font-family:var(--mono);font-size:11.5px;font-weight:600;padding:4px 9px;border-radius:6px;cursor:pointer;color:var(--kc);background:transparent;border:1px dashed color-mix(in srgb,var(--kc) 45%,transparent)}
 .tk-lab.on{background:color-mix(in srgb,var(--kc) 14%,transparent);border-style:solid}
+.dsn{border:1.5px dashed var(--line-2);border-radius:var(--r);padding:12px;background:var(--surface)}.dsn.dropon{border-color:var(--accent);background:var(--accent-soft)}.dsn.busy{opacity:.85}
+.dsn-h{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px}.dsn-h [data-dsnall]{margin-left:auto}
+.dsn-list{display:grid;gap:8px;margin-bottom:10px}
+.dsn-f{display:flex;gap:10px;align-items:center;border:1px solid var(--line);border-radius:var(--r-s);padding:8px;background:var(--bg)}
+.dsn-f.legacy{margin-bottom:10px;opacity:.9}
+.dsn-n{font-family:var(--mono);font-size:11px;color:var(--ink-3);width:16px;text-align:center}
+.dsn-th{width:54px;height:54px;object-fit:cover;border-radius:6px;border:1px solid var(--line);background:var(--surface-2);display:grid;place-items:center;font-size:22px;flex:none}
+.dsn-m{flex:1;min-width:0}.dsn-m .nm{font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dsn-m .sz{font-size:11.5px;color:var(--ink-3)}
+.dsn-dl[aria-disabled]{opacity:.5;pointer-events:none}.dsn-x{padding:3px 9px}
+.dsn-add{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .tk-pics{display:flex;gap:5px;align-items:center}.tk-pics img{width:40px;height:40px;object-fit:cover;border-radius:5px;border:1px solid var(--line)}
 .aspick{display:flex;flex-wrap:wrap;gap:5px}.aspp{font:inherit;font-size:12px;padding:3px 10px 3px 3px;border-radius:99px;border:1px solid var(--line-2);background:var(--surface);cursor:pointer;display:inline-flex;align-items:center;gap:6px;color:var(--ink-2)}
 .aspp .av{width:20px;height:20px;border-radius:50%;background:var(--surface-2);display:inline-grid;place-items:center;font-size:10px;font-weight:700;color:var(--ink-2)}
@@ -628,6 +638,8 @@ details.manual>summary{cursor:pointer;font-size:12.5px;font-weight:600;color:var
 .picbox textarea:focus{outline:none}.picbox:focus-within{border-color:var(--accent)}
 .picrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 10px;border-top:1px dashed var(--line-2)}
 .pic{position:relative;display:inline-block}.pic img{width:64px;height:64px;object-fit:cover;border-radius:6px;border:1px solid var(--line);display:block}
+.picdl{position:absolute;right:-6px;bottom:-6px;width:22px;height:22px;border-radius:50%;border:1px solid var(--line-2);background:var(--surface);display:grid;place-items:center;font-size:12px;line-height:1;color:var(--ink);text-decoration:none;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.picdl:hover{border-color:var(--accent);color:var(--accent)}.picdl[aria-disabled]{opacity:.45;pointer-events:none}
 .picx{position:absolute;top:-6px;right:-6px;width:20px;height:20px;border-radius:50%;border:1px solid var(--line-2);background:var(--surface);cursor:pointer;font-size:13px;line-height:1;padding:0;color:var(--ink-2)}
 .picadd{font-size:12px;font-weight:600;color:var(--accent);cursor:pointer;border:1px dashed var(--line-2);border-radius:6px;padding:6px 10px;display:inline-flex;align-items:center;gap:4px}
 .picadd:hover{border-color:var(--accent)}
@@ -842,20 +854,42 @@ function ownBoxes(list){
 // 🤖 what Claude gets from a card: every box on it, by step, with the box's own label, plus every box of its idea.
 // Read from the open card itself (and the idea's fields + own boxes), so boxes added or renamed later come along too.
 /* 📎 a text box that also takes pictures for reference: each picture is uploaded (the page's uploadPhoto) and kept as a link */
-function picsHtml(imgs){ return (imgs||[]).map((u,k)=>`<span class="pic"><a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="Reference picture ${k+1}" loading="lazy"></a>${canEdit()?`<button type="button" class="picx" data-picx="${k}" title="Remove this picture" aria-label="Remove picture ${k+1}">×</button>`:""}</span>`).join(""); }
+// a picture is either a link (older ones: a smaller copy) or an original kept in the card's storage: { file, name, size, w, h }
+function picsHtml(imgs){ return (imgs||[]).map((u,k)=>{ const o=u&&typeof u==="object";
+  return `<span class="pic${o?" orig":""}" ${o?`data-picf="${esc(u.file)}"`:""}>${o?`<a data-picview target="_blank" rel="noopener"><img data-picimg alt="Reference picture ${k+1}: ${esc(u.name||"")}" loading="lazy"></a>`
+      :`<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="Reference picture ${k+1}" loading="lazy"></a>`}
+    ${o?`<a class="picdl" data-picdl aria-disabled="true" title="Download the original${u.w?` (${u.w}×${u.h})`:""}" aria-label="Download ${esc(u.name||"picture "+(k+1))}">⬇</a>`
+      :`<a class="picdl" href="${esc(u)}" target="_blank" rel="noopener" download title="Open the saved copy (a smaller copy — attach the original again for full quality)" aria-label="Open picture ${k+1}">⬇</a>`}
+    ${canEdit()?`<button type="button" class="picx" data-picx="${k}" title="Remove this picture" aria-label="Remove picture ${k+1}">×</button>`:""}</span>`; }).join(""); }
 function picBox(id, label, text, imgs, ph){
   return `<div class="fld"><label for="${id}">${esc(label)}</label><div class="picbox">
     <textarea id="${id}" placeholder="${esc(ph||"")}">${esc(text||"")}</textarea>
     <div class="picrow" data-pics="${id}">${picsHtml(imgs)}${canEdit()?`<label class="picadd">📎 Add picture<input type="file" accept="image/*" multiple hidden></label><span class="hint">or drop / paste a picture here</span>`:""}<span class="hint" data-picst></span></div></div></div>`;
 }
-function wirePicBox(root, id, arr, onChange){
+// store: { card } — pictures go to that card's storage as originals (no shrinking), each with a Download;
+// without it (or without the file storage) they're uploaded as before
+function wirePicBox(root, id, arr, onChange, store){
   const row=root.querySelector(`[data-pics="${id}"]`); if(!row) return;
   const st=row.querySelector("[data-picst]");
-  const bind=()=>row.querySelectorAll("[data-picx]").forEach(b=>b.onclick=()=>{ arr.splice(+b.dataset.picx,1); redraw(); onChange(); });
+  const toStore = store && store.card && window.PIPE && PIPE.mode()!=="off";
+  const links=()=>{ const objs=arr.filter(u=>u&&typeof u==="object"); if(!objs.length || !(window.PIPE && PIPE.mode()!=="off") || !store || !store.card) return;
+    PIPE.designLinks(store.card.id, objs.map(o=>({ file:o.file, name:o.name })), "pics").then(L=>{ if(!row.isConnected) return;
+      row.querySelectorAll("[data-picf]").forEach(p=>{ const l=L[p.dataset.picf]; if(!l) return;
+        const im=p.querySelector("[data-picimg]"); if(im) im.src=l.view; const v=p.querySelector("[data-picview]"); if(v) v.href=l.view;
+        const d=p.querySelector("[data-picdl]"); if(d){ d.href=l.dl; d.removeAttribute("aria-disabled"); } }); })
+      .catch(e=>{ if(st) st.textContent="Couldn't get the picture links: "+e.message; }); };
+  const bind=()=>{ row.querySelectorAll("[data-picx]").forEach(b=>b.onclick=()=>{ arr.splice(+b.dataset.picx,1); redraw(); onChange(); }); links(); };
   const redraw=()=>{ row.querySelectorAll(".pic").forEach(e=>e.remove()); row.insertAdjacentHTML("afterbegin", picsHtml(arr)); bind(); };
   bind();
   const inp=row.querySelector("input[type=file]"); if(!inp) return;
   const add=async files=>{ const fs=[...files].filter(f=>/^image\//.test(f.type)); if(!fs.length){ st.textContent="Only pictures can go here."; return; }
+    if(toStore){ for(const f of fs){ st.textContent="Uploading…";   // the original file, as it is
+      try{ const dim=await new Promise(ok=>{ const u=URL.createObjectURL(f), im=new Image(); im.onload=()=>{ ok({ w:im.naturalWidth, h:im.naturalHeight }); URL.revokeObjectURL(u); }; im.onerror=()=>{ ok({}); URL.revokeObjectURL(u); }; im.src=u; });
+        if(!/\.(png|jpe?g|webp)$/i.test(f.name)){ st.textContent="Add a PNG, JPG or WebP picture."; return; }
+        const up=await PIPE.designUpload(store.card.id, f, pc=>{ st.textContent=`Uploading ${f.name} — ${pc}%`; }, "pics");
+        arr.push(Object.assign({ file:up.file, name:f.name, size:f.size, at:new Date().toISOString() }, dim.w?{ w:dim.w, h:dim.h }:{})); redraw(); onChange(); }
+      catch(e){ st.textContent="Couldn't upload the picture: "+(e.message||e); return; } }
+      st.textContent=""; return; }
     if(typeof uploadPhoto!=="function"){ st.textContent="Uploading isn't available here."; return; }
     for(const f of fs){ st.textContent="Uploading…";
       try{ arr.push(await uploadPhoto(f)); redraw(); onChange(); }catch(e){ st.textContent="Couldn't upload the picture: "+(e.message||e); return; } }
@@ -939,6 +973,14 @@ const $ = s => R.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt = n => n==null ? "—" : Number(n).toLocaleString("en-IN");
 const kfmt = n => n==null ? "—" : n>=1000 ? (n/1000).toFixed(n>=10000?0:1)+"k" : String(n);
+/* 🖼 the Design step's files: c.post.files = [{ file, name, size, type, w, h, at, by }] in the order they were added (stored in
+   the pipeline's file storage, byte-for-byte). Old cards may only have c.post.reel = { name, size, preview } (a small preview). */
+const DLINKS={};   // card id → { at, links } — download links for its Design files (good for 6 h; refreshed after 4)
+async function designLinks(c){ const k=c.id, have=DLINKS[k], files=designOf(c).map(f=>({ file:f.file, name:f.name }));
+  if(have && Date.now()-have.at<4*3600e3 && files.every(f=>have.links[f.file])) return have.links;
+  const links=await PIPE.designLinks(c.id, files); DLINKS[k]={ at:Date.now(), links }; return links; }
+const designOf = c => (c && c.post && Array.isArray(c.post.files)) ? c.post.files : [];
+const hasEditFile = c => !!(c && c.post && (c.post.reel || designOf(c).length));
 const mb = b => b==null ? "" : b>=1e9 ? (b/1e9).toFixed(1)+" GB" : b>=1e6 ? (b/1e6).toFixed(b>=1e8?0:1)+" MB" : Math.max(1,Math.round(b/1e3))+" KB";
 const dmy = s => s ? new Date(s+"T00:00:00").toLocaleDateString("en-GB",{day:"numeric",month:"short"}) : "—";
 const dow = s => s ? new Date(s+"T00:00:00").toLocaleDateString("en-GB",{weekday:"long"}) : "";
@@ -1040,7 +1082,7 @@ const H_CARD=[["stage","Status",v=>(STAGES.find(x=>x.id===v)||{}).label||v],["id
   ["pre.hashtags","Hashtags"],[x=>plats(x),"Post on",v=>v.map(k=>regLabel("platform",k)||k).join(", ")],["vtype","Video type",v=>regLabel("vtype",v)||v],
   ["scheduled","Goes live on",v=>v?dmy(v):""],["time","Time"],["shoot.hook","Hook"],["shoot.points","Talking points"],["shoot.cta","Closing line"],
   ["shoot.tips","Shooting notes"],["raw","Raw video",v=>!v?"":v.kind==="link"?v.url:v.name],["raw.audio","Audio (WAV)",v=>v?"made":""],
-  ["raw.clean","Cleaned audio",v=>v?v.name:""],["post.reel","Edited video",v=>v?v.name:""],["post.thumb","Thumbnail",v=>v?v.name:""],
+  ["raw.clean","Cleaned audio",v=>v?v.name:""],["post.reel","Edited video",v=>v?v.name:""],["post.files","Design files",v=>(v||[]).map(f=>f.name).join(", ")],["post.thumb","Thumbnail",v=>v?v.name:""],
   ["post.postUrl","Post link"],["extra","Own boxes",v=>(v||[]).map(x=>x.label+": "+(x.value||"")).join(" · ")]];
 const H_IDEA=[["status","Status",v=>(STATUS_UI[v]||{}).label||v],["idea","Idea"],["by","Reported by"],["cat","Idea category",v=>regLabel("ideacat",v)||v],["hook","Hook"],["cta","CTA"],["title","Title"],
   ["desc","Description"],["hashtags","Hashtags"],["why","Why this idea"],[x=>plats(x),"Post on",v=>v.map(k=>regLabel("platform",k)||k).join(", ")],
@@ -1085,11 +1127,11 @@ function gCopy(p){ return !!(p.title && p.desc && p.hashtags); }
 function gEdited(c){   // an edited video (Claude's or your own) + a thumbnail where YouTube needs one
   if(isLive(c)) return true;   // a live session has no edit
   const j=window.PIPE&&PIPE.job(c.id), byClaude=!!(j&&j.media&&(j.media.yt||j.media.ig));
-  return !!((c.post?.reel||byClaude) && (!plats(c).includes("yt") || c.vtype!=="long" || c.post?.thumb)); }
+  return !!((hasEditFile(c)||byClaude) && (!plats(c).includes("yt") || c.vtype!=="long" || c.post?.thumb)); }
 function gAssets(c){
   if(isLive(c)) return !!c.post?.postUrl;
   const j=window.PIPE&&PIPE.job(c.id), byClaude=!!(j&&j.media&&(j.media.yt||j.media.ig));   // Claude's render counts as the edited file
-  return !!((c.post?.reel||byClaude) && c.post?.postUrl && (!plats(c).includes("yt") || c.vtype!=="long" || c.post?.thumb)); }
+  return !!((hasEditFile(c)||byClaude) && c.post?.postUrl && (!plats(c).includes("yt") || c.vtype!=="long" || c.post?.thumb)); }
 // Ideas → To shoot → Editing are free (the research block is off for now) · leaving Editing needs the edited video ·
 // leaving Your check needs the copy · going Live needs the link
 function gateFor(f){ return f==="inreview"?"copy":f==="approved"?"live":null; }   // leaving Editing no longer needs the edited video
@@ -1111,7 +1153,7 @@ const GATE_MSG = { research:"Research block incomplete — needs idea source, re
   assets:"Post-production incomplete — needs the edited video (Claude's or your own), the post link, and a thumbnail for long YouTube videos." };
 // what a gate still needs, in words for this card's type (a post has a design, not an edit; only long YouTube videos need a thumbnail)
 function gateMsg(c,g){ const F=fmtOf(c), thumb=F.video&&c.vtype==="long"&&plats(c).includes("yt");
-  if(g==="edited"){ const need=[!(c.post?.reel||(window.PIPE&&PIPE.job(c.id)&&(PIPE.job(c.id).media||{}).yt)||(window.PIPE&&PIPE.job(c.id)&&(PIPE.job(c.id).media||{}).ig))&&(F.video?(F.claude?"the edited video (Claude's or your own)":"the edited video"):"the finished design"),
+  if(g==="edited"){ const need=[!(hasEditFile(c)||(window.PIPE&&PIPE.job(c.id)&&(PIPE.job(c.id).media||{}).yt)||(window.PIPE&&PIPE.job(c.id)&&(PIPE.job(c.id).media||{}).ig))&&(F.video?(F.claude?"the edited video (Claude's or your own)":"the edited video"):"the finished design"),
       thumb&&!c.post?.thumb&&"the thumbnail"].filter(Boolean);
     return "Needs "+(need.join(" and ")||"the edited video")+"."; }
   if(g==="live") return "Needs the "+plats(c).map(pl=>regLabel("platform",pl)||pl).join(" / ")+" link"+(F.claude?" — Claude adds it when it posts.":".");
@@ -3602,7 +3644,7 @@ function openCard(id,showGate,preset){
       if(save()){ dirty=false; opened=snap(); } kwList=c.pre.keywords;
       setTimeout(()=>toast("vidIQ research added to the card"),50); }
     // post-production: what's edited, what's live, what's still missing
-    const edited=claudeDone||!!c.post.reel, needThumb=plats(c).includes("yt")&&F.video&&c.vtype==="long";
+    const edited=claudeDone||hasEditFile(c), needThumb=plats(c).includes("yt")&&F.video&&c.vtype==="long";
     const pj=job&&job.posted||{}, posts=["yt","ig"].filter(t=>pj[t]&&pj[t].status&&pj[t].status!=="skipped")
       .map(t=>({ pl:t==="yt"?"YouTube":"Instagram", status:pj[t].status, url:pj[t].url, error:pj[t].error }));
     const pMissing=[!edited&&(fmtOf(c).video?"edited video":"finished design"),needThumb&&!c.post.thumb&&"thumbnail",
@@ -3742,7 +3784,24 @@ function openCard(id,showGate,preset){
       :`<div style="height:12px"></div>${fileSlot("reel", c.vtype==="long"?"Edited video":"Edited reel","video/*","Pick the final cut from the editor. Its name and size are noted on the card — the file itself stays on your computer.")}
         ${needThumb?fileSlot("thumb","Thumbnail","image/*","Needed for long YouTube videos. A small preview is kept on the card."):
           plats(c).includes("yt")&&c.vtype==="short"?fileSlot("thumb","Thumbnail (optional)","image/*","Optional for Shorts — YouTube picks a frame if you skip it."):""}`;
-    const designBody=`<div style="height:12px"></div>${fileSlot("reel","Image / slides","image/*,application/pdf","Pick the finished image (or a PDF of the slides). A small preview is kept on the card.")}`;
+    const DF=designOf(c), legacy=!DF.length&&c.post.reel?c.post.reel:null, dEd=canEdit();
+    const dIcon=f=>/\.pdf$/i.test(f.name)?"📄":/\.zip$/i.test(f.name)?"🗜":"🖼";
+    const designBody=`<div style="height:12px"></div><div class="dsn" data-dsn>
+      <div class="dsn-h"><div class="lbl" style="margin:0">Image / slides</div>
+        <span class="hint">${DF.length?`${DF.length} file${DF.length===1?"":"s"}, in the order they were added · kept at original quality`:"Finished posters or carousel slides, kept exactly as uploaded"}</span>
+        ${DF.length>1?`<button type="button" class="btn sm" data-dsnall disabled>⬇ Download all</button>`:""}</div>
+      ${legacy?`<div class="dsn-f legacy">${legacy.preview?`<img class="dsn-th" src="${legacy.preview}" alt="">`:`<span class="dsn-th">🖼</span>`}
+          <div class="dsn-m"><div class="nm">${esc(legacy.name||"Earlier file")}</div><div class="sz">${mb(legacy.size)} · only a small preview was kept (before files were stored) — attach the original to download it</div></div>
+          ${dEd?`<button type="button" class="btn sm" data-dsnlegacy data-w="1" title="Remove the old preview">Remove</button>`:""}</div>`:""}
+      ${DF.length?`<div class="dsn-list">${DF.map((f,i)=>`<div class="dsn-f" data-dsnf="${esc(f.file)}">
+          <span class="dsn-n">${i+1}</span>${/\.(png|jpe?g|webp)$/i.test(f.name)?`<img class="dsn-th" data-dsnimg alt="Preview of ${esc(f.name)}">`:`<span class="dsn-th">${dIcon(f)}</span>`}
+          <div class="dsn-m"><div class="nm">${esc(f.name)}</div><div class="sz">${mb(f.size)}${f.w?` · ${f.w}×${f.h}`:""}</div></div>
+          <a class="btn sm dsn-dl" data-dsndl aria-disabled="true" title="Save the original file">⬇ Download</a>
+          ${dEd?`<button type="button" class="btn sm dsn-x" data-dsnx data-w="1" title="Remove ${esc(f.name)}" aria-label="Remove ${esc(f.name)}">×</button>`:""}</div>`).join("")}</div>`:""}
+      ${dEd?`<div class="dsn-add"><label class="filebtn" data-w="1">📎 Attach files<input type="file" multiple hidden data-dsnin
+          accept=".png,.jpg,.jpeg,.webp,.pdf,.zip,image/png,image/jpeg,image/webp,application/pdf,application/zip"></label>
+        <span class="hint">PNG, JPG, WebP, PDF or ZIP — several at once for a carousel, or drop them here</span></div>`:""}
+      <div class="hint" data-dsnst style="margin-top:6px"></div></div>`;
     const publishBody=`<div style="height:10px"></div>${live?"":editedVids}
       ${posts.length?`<div class="pub-list">${posts.map(x=>`<div class="pub-row"><span class="pub-pl">${x.pl}</span>
           <span class="badge ${x.status==="posted"?"good":"crit"}">${esc(x.status)}</span>
@@ -3789,9 +3848,9 @@ function openCard(id,showGate,preset){
       F.video&&!live&&{ k:"edit", t:"Edit", done:editDone, body:editBody,
         sum:claudeDone?"edited by Claude":c.post.reel?`your own edit: ${c.post.reel.name}`:useClaude?"🤖 Claude edit, or upload your own edit":"the editor's final cut"+(needThumb?" + the thumbnail":""),
         chip:editDone?chip("Done","good"):useClaude&&job?`<span data-stp-pipe>${PIPE.badge(c.id)}</span>`:!c.raw&&useClaude?chip("Waiting for raw video"):later("edit")?chip("Later"):chip(needThumb&&edited?"Needs thumbnail":"Needed","crit") },
-      !F.video&&{ k:"design", t:"Design", done:!!c.post.reel, body:designBody,
-        sum:c.post.reel?c.post.reel.name:"the finished image or carousel slides",
-        chip:c.post.reel?chip("Done","good"):later("design")?chip("Later"):chip("Needed","crit") },
+      !F.video&&{ k:"design", t:"Design", done:hasEditFile(c), body:designBody,
+        sum:designOf(c).length?(designOf(c).length===1?designOf(c)[0].name:`${designOf(c).length} files`):c.post.reel?c.post.reel.name:"the finished image or carousel slides",
+        chip:hasEditFile(c)?chip("Done","good"):later("design")?chip("Later"):chip("Needed","crit") },
       { k:"publish", t:live?"Go live":"Post Production", done:!linksMiss.length, body:publishBody,
         sum:lp?`${fmt(lp.views)} views · ${fmt(lp.likes)} likes`:c.post.postUrl?"linked":claudeDone&&!live?`edited video ready · ${plats(c).map(pl=>regLabel("platform",pl)||pl).join(" + ")} link once it's live`:`${plats(c).map(pl=>regLabel("platform",pl)||pl).join(" + ")} link once it's live`,
         chip:!linksMiss.length?chip(c.stage==="published"?"Live":"Linked","good"):later("publish")?chip("Later"):chip("Needed","crit") },
@@ -3876,7 +3935,7 @@ function openCard(id,showGate,preset){
     const persist=()=>{ if(!CARDS.find(x=>x.id===c.id)) CARDS.push(c); };
 
     $("#xClose").onclick=$("#xClose2").onclick=()=>closeDrawer();
-    wirePicBox($("#drawer"), "r-ref", refImgs, markDirty);
+    wirePicBox($("#drawer"), "r-ref", refImgs, markDirty, { card:c });   // 📎 originals, each with a ⬇ Download
     // typing anywhere in the card (not in the Claude panel) = unsaved changes; closing asks first
     $("#drawer").oninput=$("#drawer").onchange=e=>{ if(!e.target.closest("#pipePanel,[data-cmthost]")) markDirty(); };
 
@@ -4041,6 +4100,51 @@ function openCard(id,showGate,preset){
         delete RAWLINKS[c.id]; binDone(); keepRaw(up); getAudio(f); }
       catch(e){ if(st) st.textContent=e.message; if(bar) bar.hidden=true; toast("Upload didn't work: "+e.message); } };
     $("#drawer").querySelectorAll("[data-rawfile]").forEach(inp=>inp.onchange=()=>{ if(inp.files[0]) rawUpload(inp.files[0]); });
+    // 🖼 Design files: attach (several at once, kept in that order), download one or all, remove
+    { const box=$("#drawer").querySelector("[data-dsn]");
+      if(box){ const st=box.querySelector("[data-dsnst]"), say=m=>{ if(st) st.textContent=m; };
+        const OKF=/\.(png|jpe?g|webp|pdf|zip)$/i;
+        const sizeOf=f=>/^image\//.test(f.type)||/\.(png|jpe?g|webp)$/i.test(f.name) ? new Promise(ok=>{ const u=URL.createObjectURL(f), im=new Image();
+          im.onload=()=>{ ok({ w:im.naturalWidth, h:im.naturalHeight }); URL.revokeObjectURL(u); }; im.onerror=()=>{ ok({}); URL.revokeObjectURL(u); }; im.src=u; }) : Promise.resolve({});
+        const addDesign=async files=>{
+          if(!canEdit()) return;
+          if(!window.PIPE || PIPE.mode()==="off"){ toast("Attaching files needs the file storage set up first"); return; }
+          const all=[...files], list=all.filter(f=>OKF.test(f.name)), skip=all.length-list.length;
+          if(!list.length){ toast("Attach PNG, JPG, WebP, PDF or ZIP files"); return; }
+          if(skip) toast(`${skip} file${skip===1?" isn't":"s aren't"} a PNG, JPG, WebP, PDF or ZIP — skipped`);
+          box.classList.add("busy"); const added=[]; let err=null;
+          for(let i=0;i<list.length;i++){ const f=list[i];   // one by one, so they stay in the order they were picked
+            try{ const dim=await sizeOf(f);
+              const up=await PIPE.designUpload(c.id, f, pc=>say(`Uploading ${i+1} of ${list.length}: ${f.name} — ${pc}%`));
+              added.push(Object.assign({ file:up.file, name:f.name, size:f.size, type:f.type||"", at:new Date().toISOString(), by:meName() }, dim.w?{ w:dim.w, h:dim.h }:{})); }
+            catch(e){ err=e; break; } }
+          box.classList.remove("busy");
+          if(added.length){ read(); persist(); c.post.files=designOf(c).concat(added); delete DLINKS[c.id];
+            if(save()){ dirty=false; opened=snap(); } draw(c.pre.keywords); }
+          if(err) toast(`${added.length?added.length+" attached, then: ":""}Upload didn't work: ${err.message}`);
+          else toast(`${added.length} file${added.length===1?"":"s"} attached at original quality`); };
+        const inp=box.querySelector("[data-dsnin]"); if(inp) inp.onchange=()=>{ const fs=[...inp.files]; inp.value=""; if(fs.length) addDesign(fs); };
+        if(canEdit()){ const hasF=e=>[...(e.dataTransfer&&e.dataTransfer.types||[])].includes("Files");
+          box.addEventListener("dragover",e=>{ if(!hasF(e)) return; e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect="copy"; box.classList.add("dropon"); });
+          box.addEventListener("dragleave",e=>{ if(!box.contains(e.relatedTarget)) box.classList.remove("dropon"); });
+          box.addEventListener("drop",e=>{ if(!hasF(e)) return; e.preventDefault(); e.stopPropagation(); box.classList.remove("dropon"); addDesign(e.dataTransfer.files); }); }
+        box.querySelectorAll("[data-dsnx]").forEach(b=>b.onclick=async()=>{ const file=b.closest("[data-dsnf]").dataset.dsnf, f=designOf(c).find(x=>x.file===file); if(!f) return;
+          if(!confirm(`Remove “${f.name}” from this card? The file is deleted from storage.`)) return;
+          b.disabled=true; try{ await PIPE.designDelete(c.id, file); }catch(e){ b.disabled=false; toast("Couldn't remove it: "+e.message); return; }
+          read(); persist(); c.post.files=designOf(c).filter(x=>x.file!==file); if(save()){ dirty=false; opened=snap(); } draw(c.pre.keywords); toast(`${f.name} removed`); });
+        const lg=box.querySelector("[data-dsnlegacy]"); if(lg) lg.onclick=()=>{ read(); persist(); c.post.reel=null; if(save()){ dirty=false; opened=snap(); } draw(c.pre.keywords); };
+        // links (they last a few hours): the preview shows the original file, Download saves it under its own name
+        const DF=designOf(c);
+        if(DF.length){ if(!window.PIPE || PIPE.mode()==="off") say("Downloads need the file storage set up.");
+          else designLinks(c).then(L=>{ if(!box.isConnected) return;
+            box.querySelectorAll("[data-dsnf]").forEach(row=>{ const l=L[row.dataset.dsnf]; if(!l) return;
+              const im=row.querySelector("[data-dsnimg]"); if(im) im.src=l.view;
+              const a=row.querySelector("[data-dsndl]"); a.href=l.dl; a.removeAttribute("aria-disabled"); });
+            const all=box.querySelector("[data-dsnall]"); if(all){ all.disabled=false;
+              all.onclick=async()=>{ all.disabled=true; const rows=[...box.querySelectorAll("[data-dsndl][href]")];
+                for(const a of rows){ a.click(); await new Promise(ok=>setTimeout(ok,700)); }   // one after another; the browser may ask once to allow several downloads
+                all.disabled=false; toast(`${rows.length} files downloading`); }; } })
+            .catch(e=>say("Couldn't get the download links: "+e.message)); } } }
     // a drop target: lights up while a file is over it (only the innermost box — Clean the voice sits inside Raw video)
     const dropZone=(el,take)=>{ if(!el || !canEdit()) return;
       const files=e=>[...(e.dataTransfer&&e.dataTransfer.types||[])].includes("Files");
