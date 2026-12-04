@@ -787,14 +787,15 @@ window.PIPE = {
   async restoreRaw(cardId){ return (await call("/api/pipeline/storage", { team: team(), job: cardId, op: "restore_raw" })).data; },
   async deleteRaw(cardId){ return (await call("/api/pipeline/storage", { team: team(), job: cardId, op: "delete_raw" })).data; },
   // 🖼 the Design step's files (posters, carousel slides, PDF, ZIP): stored byte-for-byte, in the card's design/ folder
-  async designUpload(cardId, f, onProgress){
-    const { data } = await call("/api/pipeline/upload-url", { team: team(), job: cardId, kind: "design", name: f.name, size: f.size });
+  // folder "pics": the card's reference pictures (Comments & reference), also kept as uploaded
+  async designUpload(cardId, f, onProgress, folder){
+    const { data } = await call("/api/pipeline/upload-url", { team: team(), job: cardId, kind: folder === "pics" ? "pic" : "design", name: f.name, size: f.size });
     await putFile(data.url, f, onProgress);   // the File itself: no resizing, no re-encoding
     return { file: data.file };
   },
   // links for those files: { <file>: { view, dl } } — dl saves the original under its own name
-  async designLinks(cardId, files){ return (await call("/api/pipeline/storage", { team: team(), job: cardId, op: "design_links", files })).data; },
-  async designDelete(cardId, file){ return (await call("/api/pipeline/storage", { team: team(), job: cardId, op: "design_delete", file })).data; },
+  async designLinks(cardId, files, folder){ return (await call("/api/pipeline/storage", { team: team(), job: cardId, op: "design_links", files, folder })).data; },
+  async designDelete(cardId, file, folder){ return (await call("/api/pipeline/storage", { team: team(), job: cardId, op: "design_delete", file, folder })).data; },
   // a deleted card: all its files and Claude jobs
   async purge(cardId){ return (await call("/api/pipeline/storage", { team: team(), job: cardId, op: "purge" })).data; },
   async storageStats(){ return (await call("/api/pipeline/storage?stats=1&team=" + encodeURIComponent(team()))).data; },

@@ -638,6 +638,8 @@ details.manual>summary{cursor:pointer;font-size:12.5px;font-weight:600;color:var
 .picbox textarea:focus{outline:none}.picbox:focus-within{border-color:var(--accent)}
 .picrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 10px;border-top:1px dashed var(--line-2)}
 .pic{position:relative;display:inline-block}.pic img{width:64px;height:64px;object-fit:cover;border-radius:6px;border:1px solid var(--line);display:block}
+.picdl{position:absolute;right:-6px;bottom:-6px;width:22px;height:22px;border-radius:50%;border:1px solid var(--line-2);background:var(--surface);display:grid;place-items:center;font-size:12px;line-height:1;color:var(--ink);text-decoration:none;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.picdl:hover{border-color:var(--accent);color:var(--accent)}.picdl[aria-disabled]{opacity:.45;pointer-events:none}
 .picx{position:absolute;top:-6px;right:-6px;width:20px;height:20px;border-radius:50%;border:1px solid var(--line-2);background:var(--surface);cursor:pointer;font-size:13px;line-height:1;padding:0;color:var(--ink-2)}
 .picadd{font-size:12px;font-weight:600;color:var(--accent);cursor:pointer;border:1px dashed var(--line-2);border-radius:6px;padding:6px 10px;display:inline-flex;align-items:center;gap:4px}
 .picadd:hover{border-color:var(--accent)}
@@ -852,20 +854,42 @@ function ownBoxes(list){
 // 🤖 what Claude gets from a card: every box on it, by step, with the box's own label, plus every box of its idea.
 // Read from the open card itself (and the idea's fields + own boxes), so boxes added or renamed later come along too.
 /* 📎 a text box that also takes pictures for reference: each picture is uploaded (the page's uploadPhoto) and kept as a link */
-function picsHtml(imgs){ return (imgs||[]).map((u,k)=>`<span class="pic"><a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="Reference picture ${k+1}" loading="lazy"></a>${canEdit()?`<button type="button" class="picx" data-picx="${k}" title="Remove this picture" aria-label="Remove picture ${k+1}">×</button>`:""}</span>`).join(""); }
+// a picture is either a link (older ones: a smaller copy) or an original kept in the card's storage: { file, name, size, w, h }
+function picsHtml(imgs){ return (imgs||[]).map((u,k)=>{ const o=u&&typeof u==="object";
+  return `<span class="pic${o?" orig":""}" ${o?`data-picf="${esc(u.file)}"`:""}>${o?`<a data-picview target="_blank" rel="noopener"><img data-picimg alt="Reference picture ${k+1}: ${esc(u.name||"")}" loading="lazy"></a>`
+      :`<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="Reference picture ${k+1}" loading="lazy"></a>`}
+    ${o?`<a class="picdl" data-picdl aria-disabled="true" title="Download the original${u.w?` (${u.w}×${u.h})`:""}" aria-label="Download ${esc(u.name||"picture "+(k+1))}">⬇</a>`
+      :`<a class="picdl" href="${esc(u)}" target="_blank" rel="noopener" download title="Open the saved copy (a smaller copy — attach the original again for full quality)" aria-label="Open picture ${k+1}">⬇</a>`}
+    ${canEdit()?`<button type="button" class="picx" data-picx="${k}" title="Remove this picture" aria-label="Remove picture ${k+1}">×</button>`:""}</span>`; }).join(""); }
 function picBox(id, label, text, imgs, ph){
   return `<div class="fld"><label for="${id}">${esc(label)}</label><div class="picbox">
     <textarea id="${id}" placeholder="${esc(ph||"")}">${esc(text||"")}</textarea>
     <div class="picrow" data-pics="${id}">${picsHtml(imgs)}${canEdit()?`<label class="picadd">📎 Add picture<input type="file" accept="image/*" multiple hidden></label><span class="hint">or drop / paste a picture here</span>`:""}<span class="hint" data-picst></span></div></div></div>`;
 }
-function wirePicBox(root, id, arr, onChange){
+// store: { card } — pictures go to that card's storage as originals (no shrinking), each with a Download;
+// without it (or without the file storage) they're uploaded as before
+function wirePicBox(root, id, arr, onChange, store){
   const row=root.querySelector(`[data-pics="${id}"]`); if(!row) return;
   const st=row.querySelector("[data-picst]");
-  const bind=()=>row.querySelectorAll("[data-picx]").forEach(b=>b.onclick=()=>{ arr.splice(+b.dataset.picx,1); redraw(); onChange(); });
+  const toStore = store && store.card && window.PIPE && PIPE.mode()!=="off";
+  const links=()=>{ const objs=arr.filter(u=>u&&typeof u==="object"); if(!objs.length || !(window.PIPE && PIPE.mode()!=="off") || !store || !store.card) return;
+    PIPE.designLinks(store.card.id, objs.map(o=>({ file:o.file, name:o.name })), "pics").then(L=>{ if(!row.isConnected) return;
+      row.querySelectorAll("[data-picf]").forEach(p=>{ const l=L[p.dataset.picf]; if(!l) return;
+        const im=p.querySelector("[data-picimg]"); if(im) im.src=l.view; const v=p.querySelector("[data-picview]"); if(v) v.href=l.view;
+        const d=p.querySelector("[data-picdl]"); if(d){ d.href=l.dl; d.removeAttribute("aria-disabled"); } }); })
+      .catch(e=>{ if(st) st.textContent="Couldn't get the picture links: "+e.message; }); };
+  const bind=()=>{ row.querySelectorAll("[data-picx]").forEach(b=>b.onclick=()=>{ arr.splice(+b.dataset.picx,1); redraw(); onChange(); }); links(); };
   const redraw=()=>{ row.querySelectorAll(".pic").forEach(e=>e.remove()); row.insertAdjacentHTML("afterbegin", picsHtml(arr)); bind(); };
   bind();
   const inp=row.querySelector("input[type=file]"); if(!inp) return;
   const add=async files=>{ const fs=[...files].filter(f=>/^image\//.test(f.type)); if(!fs.length){ st.textContent="Only pictures can go here."; return; }
+    if(toStore){ for(const f of fs){ st.textContent="Uploading…";   // the original file, as it is
+      try{ const dim=await new Promise(ok=>{ const u=URL.createObjectURL(f), im=new Image(); im.onload=()=>{ ok({ w:im.naturalWidth, h:im.naturalHeight }); URL.revokeObjectURL(u); }; im.onerror=()=>{ ok({}); URL.revokeObjectURL(u); }; im.src=u; });
+        if(!/\.(png|jpe?g|webp)$/i.test(f.name)){ st.textContent="Add a PNG, JPG or WebP picture."; return; }
+        const up=await PIPE.designUpload(store.card.id, f, pc=>{ st.textContent=`Uploading ${f.name} — ${pc}%`; }, "pics");
+        arr.push(Object.assign({ file:up.file, name:f.name, size:f.size, at:new Date().toISOString() }, dim.w?{ w:dim.w, h:dim.h }:{})); redraw(); onChange(); }
+      catch(e){ st.textContent="Couldn't upload the picture: "+(e.message||e); return; } }
+      st.textContent=""; return; }
     if(typeof uploadPhoto!=="function"){ st.textContent="Uploading isn't available here."; return; }
     for(const f of fs){ st.textContent="Uploading…";
       try{ arr.push(await uploadPhoto(f)); redraw(); onChange(); }catch(e){ st.textContent="Couldn't upload the picture: "+(e.message||e); return; } }
@@ -3911,7 +3935,7 @@ function openCard(id,showGate,preset){
     const persist=()=>{ if(!CARDS.find(x=>x.id===c.id)) CARDS.push(c); };
 
     $("#xClose").onclick=$("#xClose2").onclick=()=>closeDrawer();
-    wirePicBox($("#drawer"), "r-ref", refImgs, markDirty);
+    wirePicBox($("#drawer"), "r-ref", refImgs, markDirty, { card:c });   // 📎 originals, each with a ⬇ Download
     // typing anywhere in the card (not in the Claude panel) = unsaved changes; closing asks first
     $("#drawer").oninput=$("#drawer").onchange=e=>{ if(!e.target.closest("#pipePanel,[data-cmthost]")) markDirty(); };
 
