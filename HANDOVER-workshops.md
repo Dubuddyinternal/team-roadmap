@@ -1,0 +1,59 @@
+# Workshops: handover notes
+
+A **WORKSHOPS** section in the sidebar, under Spaces. A team runs a timed sticky-note brainstorm together on one board. The first template is the **Brand & Marketing Workshop**: a welcome, 6 rounds and a dot vote, 80 minutes in all.
+
+This is **phase 1** of the spec (*Brand Workshop tab for DU Buddy spaces*, 6 Dec 2026): run a workshop.
+
+## Before it works: run the SQL once
+
+Run `supabase/stage26a_workshops.sql` in the Supabase SQL editor. It only adds things and is safe to run twice. Until it has run, the sidebar shows **＋ New workshop**, and starting one says "Workshops aren't set up in the database yet".
+
+## What's in phase 1
+
+| Where | What |
+|---|---|
+| Sidebar → **Workshops** | The 5 most relevant workshops. A pulsing dot means its timer is running now. **＋ New workshop** (team editors and above) and **View all workshops**. |
+| ＋ New workshop | Pick the template, title, **linked space** (defaults to the first space with "Marketing" in its name) and date, then **Start workshop**. It opens straight away. |
+| Workshop page | Title, date, facilitator, linked space (click to open it), note count. **🔗 Copy link** gives a link (`?wk=<id>`) that opens the workshop for anyone in the team. **🖥 Present** hides the side menu and top bar for screen-sharing. **⋯** (facilitator) renames or deletes it. |
+| Board | One row per round, its sections side by side, the prompt under each title. "Top 3 to act on" is highlighted. |
+| Sticky notes | **＋ Add note** or double-click an empty spot. Enter saves, Shift+Enter adds a line, Esc cancels. Each note shows its author's avatar. Drag a note within a section or into another one. You edit, move or delete your own; the facilitator can change any. "Techniques from last year" notes take one tag: worked, didn't, not sure. |
+| Timer | Pinned top right while you scroll. Round chips show each round's minutes. The facilitator picks a round, then **Start / Pause**, **+1 min**, **Reset**. The active round is outlined, and starting a round scrolls everyone to it. At zero: a soft chime, red time, "Time's up! Share out." |
+| Live | Notes, moves, tags, the timer and renames reach everyone in about a second (Supabase Realtime). While someone types in a note, others see their avatar and "typing…" on it and can't edit it until they finish. |
+
+## Who can do what (checked by the database, not just the page)
+
+| Action | Who |
+|---|---|
+| See workshops and notes | Anyone in the team |
+| Start a workshop | Editors and above |
+| Add notes | Anyone in the team, until the workshop is closed |
+| Edit, move, tag or delete a note | Its author, or the facilitator |
+| Timer, rename, delete the workshop | The facilitator (who started it) or a **team** admin |
+
+The spec says "the creator, or a **space** admin". Space roles live in the app's saved JSON (team_data), which the database can't read, so for now the database lets **team** admins act as facilitator. Changing that means moving space roles into a table.
+
+## How the timer stays in step
+
+`workshop_timer` keeps the **end time** while running (`ends_at`) and the **seconds left** while paused (`remaining_seconds`). Every browser shows `max(0, ends_at − server now)`, redrawn every 250 ms, so a refresh or a late joiner sees the same countdown. On connect each browser reads the database clock (`workshop_now()`) and corrects for its own clock being off.
+
+## Where things live
+
+| Part | Where |
+|---|---|
+| Board, notes, timer, live sync, New workshop dialog | `workshop.js` (`window.WK`), drawn in a shadow root |
+| Sidebar section, routing, View all, boot | `index.html`: search for `workshopSidebar`, `workshopOpts`, `renderContentWorkshop`, `view==="workshop"` |
+| Database | `supabase/stage26a_workshops.sql`: `workshop_templates`, `workshops`, `workshop_sections`, `workshop_notes`, `workshop_votes`, `workshop_timer`, their rules, Realtime, and the Brand & Marketing template |
+| The template | In the SQL (row id `7b1c2a4e-…b001`, shared by every team) and as a fallback copy at the top of `workshop.js` (`BRAND`), used when the table can't be read. Keep the two in step. |
+
+Templates are copied into a workshop when it starts (`workshops.rounds` and `workshop_sections`), so editing a template never changes a past session.
+
+## Not built yet
+
+- **Phase 2, decide:** dot voting (`workshop_votes` and its 3-per-person, 2-per-note limit are already in the database), quiet writing (blur others' notes while the timer runs), grouping notes, lock a round, reveal.
+- **Phase 3, act:** Close workshop with its preview, tasks to Timeline and Our To-do, agreement items to Our agreement, content backlog to Social Media → Schedule, read-only past sessions, PDF / image export, custom templates.
+
+## Open questions from the spec
+
+- **Real-time service:** answered. The app already uses Supabase Realtime (Maverick Admin does), so workshops use it too. No new service.
+- **Guests from other spaces or outside the team:** still open. Today only members of the team can see or join a workshop.
+- **85 or 80 minutes:** the spec's summary says about 85 minutes, but its rounds add up to 80 (5 + 10 + 10 + 10 + 15 + 10 + 15 + 5). The app shows 80. Change a round's minutes in the template if 85 was meant.
