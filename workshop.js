@@ -98,6 +98,7 @@ let LAST_SCROLL_SIG = "";
 let PARTS = [];                       // invited people (user ids), not counting the facilitator
 let ONLINE = {};                      // user id → true while they have the workshop open
 let FOCUS = null;                     // show one person's notes (user id), others dimmed
+let VIEW = "all";                     // "mine" = only my cards on the board, "all" = everyone's (when the facilitator allows)
 
 /* ============================================================ HELPERS */
 function supa(){ return OPT.supa || null; }
@@ -129,6 +130,7 @@ function fmtDate(d){
 function today(){ const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0"); }
 function dbErr(e){
   const m = (e && (e.message || e.details)) || "unknown error";
+  if(/show_all|workshop_shows_all|new facilitator must/i.test(m)) return /new facilitator must/i.test(m) ? "The new facilitator must be in this team." : "Revealing cards isn't set up in the database yet (run supabase/stage26c_workshop_reveal.sql).";
   if(/audience|workshop_participants|workshop_invite/i.test(m)) return "Participants aren't set up in the database yet (run supabase/stage26b_workshop_participants.sql).";
   if(/relation .*workshop|does not exist|schema cache/i.test(m)) return "Workshops aren't set up in the database yet (run supabase/stage26a_workshops.sql).";
   if(/row-level security|permission/i.test(m)) return "You don't have permission to do that here.";
@@ -151,6 +153,9 @@ async function syncClock(){
 /* ============================================================ PERMISSIONS (the database checks them too) */
 function closed(){ return !!W && W.status === "closed"; }
 function isFac(){ return !!W && (W.facilitator_id === myId() || !!(OPT.isAdmin && OPT.isAdmin())); }
+/* everyone's cards: always for the facilitator, for others once the facilitator shows them (the database enforces it too) */
+function canSeeAll(){ return !!W && (isFac() || W.show_all !== false); }
+function viewNow(){ return canSeeAll() ? VIEW : "mine"; }
 function canAdd(){ return !!W && !!myId() && !closed(); }
 function canEditNote(n){ return !!n && !closed() && (n.author_id === myId() || isFac()); }
 
@@ -249,7 +254,25 @@ function subscribe(id){
     .on("postgres_changes", { event:"*", schema:"public", table:"workshop_sections", filter:f }, ()=> refreshSoon())
     .on("postgres_changes", { event:"*", schema:"public", table:"workshops", filter:"id=eq." + id }, p=>{
       if(p.eventType === "DELETE"){ W = null; LOAD_ERR = "This workshop was deleted."; draw(); return; }
-      if(p.new && W){ const r = W.rounds; W = Object.assign({}, W, p.new); if(!p.new.rounds) W.rounds = r; if(EDITING) drawHead(); else draw(); }
+      if(p.new && W){
+        const r = W.rounds, prevShow = W.show_all !== false, prevFac = W.facilitator_id, wasFac = isFac();
+        W = Object.assign({}, W, p.new); if(!p.new.rounds) W.rounds = r;
+        const nowShow = W.show_all !== false;
+        if(prevFac !== W.facilitator_id){
+          if(W.facilitator_id === myId()) toast("🎤 You're now the facilitator of this workshop.");
+          else toast("🎤 " + person(W.facilitator_id).name + " is now the facilitator.");
+        }
+        if(prevShow !== nowShow && !isFac()){
+          if(nowShow){ VIEW = "all"; toast("👀 The facilitator is showing everyone's cards."); }
+          else toast("🙈 The facilitator hid everyone else's cards. You see your own.");
+        }
+        /* what I'm allowed to read changed: read the notes again */
+        if((prevShow !== nowShow && !isFac()) || wasFac !== isFac()){
+          if(!canSeeAll()) NOTES = NOTES.filter(n=> n.author_id === myId());
+          refreshSoon();
+        }
+        if(EDITING) drawHead(); else draw();
+      }
     })
     .on("broadcast", { event:"typing" }, m=> onTyping(m.payload || {}))
     .subscribe(status=>{
@@ -396,7 +419,7 @@ function tick(){
 }
 
 /* ============================================================ NOTES */
-function notesIn(secId){ return NOTES.filter(n=> n.section_id === secId).sort((a,b)=> (a.position - b.position) || String(a.created_at).localeCompare(String(b.created_at))); }
+function notesIn(secId){ const mine = viewNow() === "mine", me = myId(); return NOTES.filter(n=> n.section_id === secId && (!mine || n.author_id === me)).sort((a,b)=> (a.position - b.position) || String(a.created_at).localeCompare(String(b.created_at))); }
 function sectionsOf(i){ return SECTIONS.filter(s=> s.round_index === i).sort((a,b)=> a.order - b.order); }
 function sectionById(id){ return SECTIONS.find(s=> s.id === id) || null; }
 
@@ -572,11 +595,43 @@ function drawHead(){
     + (fac ? '<button class="hb" data-h="more" title="More">⋯</button>' : '')
     + '</div>'
     + '<div class="meta"><span>📅 '+esc(fmtDate(W.run_on || W.created_at))+'</span>'
-    + '<span>Facilitator '+avatar(W.facilitator_id, "sm")+' '+esc(person(W.facilitator_id).name)+'</span>'
+    + '<span>Facilitator '+avatar(W.facilitator_id, "sm")+' '+esc(person(W.facilitator_id).name)+(fac && !closed() ? ' <button class="lnk" data-h="changefac">Change</button>' : '')+'</span>'
     + '<span>Linked space <button class="spc" data-h="space">'+esc(spaceName(W.space_id))+'</button></span>'
     + '<span class="cnt">'+NOTES.length+' note'+(NOTES.length === 1 ? "" : "s")+'</span></div>'
+    + '<div class="vtabs" id="vtabs"></div>'
     + '<div class="people" id="people"></div>';
   drawPeople();
+}
+/* 🙋 My cards | 👀 All cards — All cards opens for everyone once the facilitator shows them */
+function drawVtabs(){
+  if(!R || !W) return;
+  const el = R.getElementById("vtabs");
+  if(!el) return;
+  const txt = n=> String(n.text || "").trim();
+  const mine = NOTES.filter(n=> n.author_id === myId() && txt(n)).length;
+  const all = NOTES.filter(txt).length;
+  const open = canSeeAll(), v = viewNow(), fac = isFac(), shown = W.show_all !== false;
+  let h = '<div class="tabs" role="tablist">'
+    + '<button class="vt'+(v === "mine" ? " on" : "")+'" role="tab" data-h="view" data-v="mine">🙋 My cards <span class="pc">'+mine+'</span></button>'
+    + '<button class="vt'+(v === "all" ? " on" : "")+'" role="tab" data-h="view" data-v="all"'+(open ? "" : ' disabled title="Opens when the facilitator shows everyone\'s cards"')+'>'
+    + (open ? "👀 All cards <span class=\"pc\">"+all+"</span>" : "🔒 All cards") + '</button></div>';
+  if(fac && !closed()){
+    h += shown
+      ? '<span class="sub">Everyone can see all cards.</span><span class="sp1"></span><button class="hb" data-h="hideall" title="Each person sees only their own cards again">🙈 Hide others\' cards</button>'
+      : '<span class="sub">Each person sees only their own cards. You see everyone\'s.</span><span class="sp1"></span><button class="tb pri" data-h="reveal">👀 Show all cards to everyone</button>';
+  } else {
+    h += open ? '<span class="sub">The facilitator is showing everyone\'s cards.</span>' : '<span class="sub">You see only your own cards. <b>All cards</b> opens when the facilitator shows them.</span>';
+  }
+  el.innerHTML = h;
+}
+async function setShowAll(on){
+  if(!isFac()) return;
+  const old = W.show_all;
+  W.show_all = on; if(on) VIEW = "all";
+  drawVtabs(); SECTIONS.forEach(sc=> drawSection(sc.id));
+  const r = await supa().from("workshops").update({ show_all:on }).eq("id", W.id);
+  if(r.error){ W.show_all = old; drawVtabs(); SECTIONS.forEach(sc=> drawSection(sc.id)); toast("Not changed: " + dbErr(r.error)); return; }
+  toast(on ? "👀 Everyone can now see all cards." : "🙈 Each person now sees only their own cards.");
 }
 
 /* everyone in the workshop: the facilitator, the people invited, and anyone else who wrote a note */
@@ -606,9 +661,10 @@ function drawPeople(){
     h += '<button class="pchip'+(FOCUS === u ? " on" : "")+(ONLINE[u] ? " live" : "")+'" data-h="focus" data-u="'+esc(u)+'" title="'
       + esc(person(u).name)+(isF ? " · facilitator" : inv ? " · invited" : " · from the team")+(ONLINE[u] ? " · online now" : "")+'">'
       + '<span class="avw">'+avatar(u, "sm")+'<i class="dotl"></i></span>'+esc(firstName(u))+(isF ? ' <span class="fac">host</span>' : '')
-      + '<span class="pc'+(c ? "" : " zero")+'">'+c+'</span></button>';
+      + (!canSeeAll() && u !== myId() ? '<span class="pc zero" title="Hidden until the facilitator shows all cards">–</span>' : '<span class="pc'+(c ? "" : " zero")+'">'+c+'</span>') + '</button>';
   });
   h += '</div>';
+  drawVtabs();
   if(FOCUS) h += '<div class="focusbar">Showing only <b>'+esc(person(FOCUS).name)+'</b>\'s notes ('+countOf(FOCUS)+'). Everyone else\'s are faded. <button class="lnk" data-h="clearfocus">Show everyone</button></div>';
   el.innerHTML = h;
 }
@@ -630,6 +686,7 @@ function drawSection(secId){
   if(!list.length){
     const e = document.createElement("div"); e.className = "none";
     e.textContent = canAdd() ? "Double-click to add a note" : "No notes";
+    if(viewNow() === "mine" && NOTES.some(n=> n.section_id === secId && n.author_id !== myId())) e.textContent += " · others' cards are hidden";
     box.appendChild(e);
   }
   list.forEach(n=>{
@@ -795,6 +852,10 @@ function wire(){
 function onHead(a, el){
   if(a === "present"){ setPresent(!PRESENT); return; }
   if(a === "focus"){ setFocus(el.dataset.u); return; }
+  if(a === "view"){ if(el.disabled) return; VIEW = el.dataset.v === "mine" ? "mine" : "all"; drawVtabs(); SECTIONS.forEach(sc=> drawSection(sc.id)); return; }
+  if(a === "reveal"){ setShowAll(true); return; }
+  if(a === "hideall"){ setShowAll(false); return; }
+  if(a === "changefac"){ openChangeFac(); return; }
   if(a === "clearfocus"){ setFocus(null); return; }
   if(a === "responses"){ openResponses(); return; }
   if(a === "parts"){ openParticipants(); return; }
@@ -808,6 +869,7 @@ function onHead(a, el){
   if(a === "more"){
     const items = [
       { label:"👥 Participants", go: openParticipants },
+      { label:"🎤 Change facilitator", go: openChangeFac },
       { label:"✏️ Rename", go: renameWorkshop },
       { label:"🗑 Delete workshop", danger:true, go: deleteWorkshop },
     ];
@@ -885,6 +947,9 @@ async function openNew(){
     + (spaces.length ? spaces.map(s=> '<option value="'+esc(s.id)+'"'+(mkt && s.id === mkt.id ? " selected" : "")+'>'+esc(s.name)+'</option>').join("") : '<option value="">No spaces you can see</option>')
     + '</select></label>'
     + '<label>Date<input id="f-date" type="date" value="'+today()+'"></label>'
+    + '<div class="lbl">Cards</div><div class="aud">'
+    + '<label class="rad"><input type="radio" name="vis" value="mine" checked> <span><b>Each person sees only their own</b><br><span class="sub">You see everyone\'s, and show them to all with one click</span></span></label>'
+    + '<label class="rad"><input type="radio" name="vis" value="all"> <span><b>Everyone sees all cards</b><br><span class="sub">From the start</span></span></label></div>'
     + '<div class="lbl">Participants <span class="sub">they get a 🔔 and a pop-up with the link</span></div>'
     + pickerHtml(new Set(), "invited", myId())
     + '<div class="dlg-f"><button class="hb" id="f-cancel">Cancel</button><button class="tb pri" id="f-go">Start workshop</button></div>';
@@ -907,7 +972,8 @@ async function openNew(){
     if(!title.value.trim()){ title.focus(); return; }
     btn.disabled = true; btn.textContent = "Starting…";
     const pk = pick();
-    const id = await createWorkshop({ template:t, title:title.value.trim(), space_id:space, run_on:DR.getElementById("f-date").value || today(), audience:pk.audience, people:pk.ids });
+    const id = await createWorkshop({ template:t, title:title.value.trim(), space_id:space, run_on:DR.getElementById("f-date").value || today(), audience:pk.audience, people:pk.ids,
+      show_all:(DR.querySelector('input[name="vis"]:checked') || {}).value !== "mine" });
     if(!id){ if(DR){ btn.disabled = false; btn.textContent = "Start workshop"; } return; }
     closeDlg();
     if(OPT.open) OPT.open(id);
@@ -920,12 +986,14 @@ async function createWorkshop(o){
   if(!sb){ toast("Not connected to the database."); return null; }
   const id = uuid();
   const rounds = o.template.rounds.map(r=> ({ title:r.title, minutes:Number(r.minutes) || 0, note:r.note || "" }));
-  const w = { id, team_slug:OPT.team, space_id:o.space_id, template_id:o.template.id, title:o.title, run_on:o.run_on, facilitator_id:myId(), status:"live", rounds, audience:o.audience || "team" };
+  const w = { id, team_slug:OPT.team, space_id:o.space_id, template_id:o.template.id, title:o.title, run_on:o.run_on, facilitator_id:myId(), status:"live", rounds, audience:o.audience || "team", show_all:o.show_all !== false };
   let r = await sb.from("workshops").insert(w);
   if(r.error && /template_id|foreign key/i.test(r.error.message || "")){ w.template_id = null; r = await sb.from("workshops").insert(w); }
   /* before stage26b_workshop_participants.sql has run: start it open to the team, without invites */
-  let noParts = false;
+  let noParts = false, noReveal = false;
+  if(r.error && /show_all/i.test(r.error.message || "")){ delete w.show_all; noReveal = true; r = await sb.from("workshops").insert(w); }
   if(r.error && /audience/i.test(r.error.message || "")){ delete w.audience; noParts = true; r = await sb.from("workshops").insert(w); }
+  if(noReveal && o.show_all === false) setTimeout(()=> toast("Started with everyone seeing all cards. \"Only their own\" needs supabase/stage26c_workshop_reveal.sql to be run first."), 3500);
   if(r.error){ toast("Workshop not started: " + dbErr(r.error)); return null; }
   const secs = [];
   o.template.rounds.forEach((rd, i)=> (rd.sections || []).forEach((s, j)=> secs.push({
@@ -1011,6 +1079,38 @@ function openParticipants(){
   };
 }
 
+/* ============================================================ CHANGE FACILITATOR */
+function openChangeFac(){
+  if(!W || !isFac()){ toast("Only the facilitator can hand the workshop over."); return; }
+  mountDlg();
+  const box = DR.getElementById("dlg");
+  const ppl = teamPeople().filter(p=> p.id && p.id !== W.facilitator_id)
+    .sort((a,b)=> (PARTS.includes(b.id) - PARTS.includes(a.id)) || String(a.name).localeCompare(String(b.name)));
+  box.innerHTML = '<h3>🎤 Change facilitator</h3>'
+    + '<div class="sub">The new facilitator runs the timer, rounds, participants and cards. '+esc(person(W.facilitator_id).name)+' stays in the workshop as a participant.</div>'
+    + '<div class="pk-h"><input id="pk-q" type="search" placeholder="Search people…"></div>'
+    + '<div class="pk" id="pk">' + (ppl.length ? ppl.map(p=> '<label class="pkr" data-name="'+esc(String(p.name).toLowerCase())+'"><input type="radio" name="nf" value="'+esc(p.id)+'">'+avatar(p.id, "sm")+'<span>'+esc(p.name)+'</span>'+(PARTS.includes(p.id) ? '<span class="sub" style="margin-left:auto">invited</span>' : '')+'</label>').join("") : '<div class="sub">No one else in the team yet.</div>') + '</div>'
+    + '<div class="dlg-f"><button class="hb" id="f-cancel">Cancel</button><button class="tb pri" id="f-go">Make facilitator</button></div>';
+  const q = DR.getElementById("pk-q");
+  q.oninput = ()=>{ const v = q.value.toLowerCase().trim(); DR.querySelectorAll(".pkr").forEach(l=>{ l.style.display = !v || l.dataset.name.includes(v) ? "" : "none"; }); };
+  DR.getElementById("f-cancel").onclick = closeDlg;
+  DR.getElementById("f-go").onclick = async ()=>{
+    const pickd = DR.querySelector('input[name="nf"]:checked');
+    if(!pickd){ toast("Pick who should run the workshop."); return; }
+    const u = pickd.value, old = W.facilitator_id, sb = supa();
+    if(!confirm("Make " + person(u).name + " the facilitator? You won't control the timer or cards after this.")) return;
+    const btn = DR.getElementById("f-go"); btn.disabled = true; btn.textContent = "Saving…";
+    /* the old facilitator stays in the workshop: add them as a participant first, while they still may */
+    if(!PARTS.includes(old) && old){ const r0 = await sb.from("workshop_participants").insert({ workshop_id:W.id, user_id:old }); if(!r0.error) PARTS.push(old); }
+    const r = await sb.from("workshops").update({ facilitator_id:u }).eq("id", W.id);
+    if(r.error){ toast("Not changed: " + dbErr(r.error)); if(DR){ btn.disabled = false; btn.textContent = "Make facilitator"; } return; }
+    W.facilitator_id = u; PARTS = PARTS.filter(x=> x !== u);
+    if(!canSeeAll()) NOTES = NOTES.filter(n=> n.author_id === myId());
+    closeDlg(); draw(); refreshSoon(); loadList();
+    toast("🎤 " + person(u).name + " is now the facilitator.");
+  };
+}
+
 /* ============================================================ RESPONSES: every person's notes */
 function orderedNotes(list){
   const sec = id=> sectionById(id) || { round_index:99, order:99, title:"" };
@@ -1026,7 +1126,7 @@ function openResponses(){
   const total = NOTES.filter(n=> String(n.text || "").trim()).length;
   const wrote = ids.filter(u=> countOf(u)).length;
   let h = '<div class="rh1"><h3>📋 Responses</h3><span class="sp1"></span><button class="hb" id="r-csv">⬇ Download CSV</button><button class="hb" id="r-x">Close</button></div>'
-    + '<div class="sub">'+total+' notes from '+wrote+' of '+ids.length+' people.'+(ids.length > wrote ? ' Those with no notes yet are at the bottom.' : '')+'</div><div class="resp">';
+    + '<div class="sub">'+(canSeeAll() ? total+' notes from '+wrote+' of '+ids.length+' people.'+(ids.length > wrote ? ' Those with no notes yet are at the bottom.' : '') : 'You can see only your own cards until the facilitator shows everyone\'s.')+'</div><div class="resp">';
   ids.forEach(u=>{
     const mine = orderedNotes(NOTES.filter(n=> n.author_id === u && String(n.text || "").trim()));
     h += '<div class="rp"><div class="rph">'+avatar(u)+'<b>'+esc(person(u).name)+'</b>'
@@ -1160,6 +1260,14 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
 .note:hover .x,.x:focus-visible{opacity:1}
 .x:hover{background:rgba(176,58,52,.12);color:var(--red)}
 
+/* 🙋 My cards | 👀 All cards */
+.vtabs{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.tabs{display:inline-flex;background:#F1ECE6;border-radius:10px;padding:3px;gap:2px}
+.vt{border-radius:8px;padding:6px 14px;font-weight:600;font-size:13px;color:var(--muted);display:inline-flex;align-items:center;gap:6px}
+.vt.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(26,22,20,.12)}
+.vt:disabled{opacity:.55;cursor:not-allowed}
+.vt:not(:disabled):not(.on):hover{color:var(--brand)}
+
 /* people in the workshop */
 .people{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
 .pl1{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
@@ -1241,7 +1349,7 @@ window.WK = {
     if(CUR !== id){
       if(EDITING) finishEdit(true);
       CUR = id; W = null; SECTIONS = []; NOTES = []; TIMER = null; TYPING = {}; LOAD_ERR = ""; LAST_SCROLL_SIG = "";
-      PARTS = []; ONLINE = {}; FOCUS = null;
+      PARTS = []; ONLINE = {}; FOCUS = null; VIEW = "all";
       draw();
       syncClock();
       subscribe(id);
