@@ -95,6 +95,9 @@ let DRAG = null;
 let PRESENT = false, PREV_RAIL = false;
 let TICK = null, CHIMED = {};
 let LAST_SCROLL_SIG = "";
+let PARTS = [];                       // invited people (user ids), not counting the facilitator
+let ONLINE = {};                      // user id → true while they have the workshop open
+let FOCUS = null;                     // show one person's notes (user id), others dimmed
 
 /* ============================================================ HELPERS */
 function supa(){ return OPT.supa || null; }
@@ -113,6 +116,8 @@ function avatar(id, cls){
   const p = person(id);
   return '<span class="av'+(cls ? " "+cls : "")+'" style="background:'+esc(p.color)+'" title="'+esc(p.name)+'">'+esc(initials(p.name))+'</span>';
 }
+function teamPeople(){ return (OPT.teamPeople && OPT.teamPeople()) || people(); }
+function firstName(id){ return String(person(id).name || "").split(/\s+/)[0] || "Someone"; }
 function spaceName(id){ return (OPT.spaceName && OPT.spaceName(id)) || "a space"; }
 function serverNow(){ return Date.now() + OFFSET; }
 function fmt(sec){ sec = Math.max(0, Math.ceil(sec)); return Math.floor(sec/60) + ":" + String(sec % 60).padStart(2, "0"); }
@@ -124,6 +129,7 @@ function fmtDate(d){
 function today(){ const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0"); }
 function dbErr(e){
   const m = (e && (e.message || e.details)) || "unknown error";
+  if(/audience|workshop_participants|workshop_invite/i.test(m)) return "Participants aren't set up in the database yet (run supabase/stage26b_workshop_participants.sql).";
   if(/relation .*workshop|does not exist|schema cache/i.test(m)) return "Workshops aren't set up in the database yet (run supabase/stage26a_workshops.sql).";
   if(/row-level security|permission/i.test(m)) return "You don't have permission to do that here.";
   return m;
@@ -195,11 +201,12 @@ async function loadWorkshop(id){
   const sb = supa();
   LOAD_ERR = "";
   if(!sb){ LOAD_ERR = "Not connected to the database."; return; }
-  const [w, s, n, t] = await Promise.all([
+  const [w, s, n, t, pp] = await Promise.all([
     sb.from("workshops").select("*").eq("id", id).maybeSingle(),
     sb.from("workshop_sections").select("*").eq("workshop_id", id),
     sb.from("workshop_notes").select("*").eq("workshop_id", id),
     sb.from("workshop_timer").select("*").eq("workshop_id", id).maybeSingle(),
+    sb.from("workshop_participants").select("user_id").eq("workshop_id", id),
   ]);
   if(CUR !== id) return;
   if(w.error){ LOAD_ERR = dbErr(w.error); W = null; return; }
@@ -212,6 +219,12 @@ async function loadWorkshop(id){
   NOTES = (n.data || []).slice();
   if(keep && !NOTES.some(x=> x.id === keep.id)) NOTES.push(keep);
   TIMER = t.data || null;
+  PARTS = pp.error ? [] : (pp.data || []).map(x=> x.user_id).filter(u=> u !== W.facilitator_id);
+}
+async function reloadParts(){
+  if(!W) return;
+  const r = await supa().from("workshop_participants").select("user_id").eq("workshop_id", W.id);
+  if(!r.error){ PARTS = (r.data || []).map(x=> x.user_id).filter(u=> u !== W.facilitator_id); drawPeople(); }
 }
 
 function subscribe(id){
@@ -221,7 +234,15 @@ function subscribe(id){
   unsubscribe();
   CH_ID = id; CH_READY = false;
   const f = "workshop_id=eq." + id;
-  CH = sb.channel("workshop:" + id, { config:{ broadcast:{ self:false } } })
+  CH = sb.channel("workshop:" + id, { config:{ broadcast:{ self:false }, presence:{ key:myId() || "guest" } } })
+    .on("postgres_changes", { event:"*", schema:"public", table:"workshop_participants", filter:f }, ()=> reloadParts())
+    .on("postgres_changes", { event:"DELETE", schema:"public", table:"workshop_participants" }, p=>{ if(p.old && W && p.old.workshop_id === W.id) reloadParts(); })
+    .on("presence", { event:"sync" }, ()=>{
+      /* who has this workshop open right now */
+      ONLINE = {};
+      try{ Object.keys(CH.presenceState() || {}).forEach(k=>{ ONLINE[k] = true; }); }catch(_){ }
+      drawPeople();
+    })
     .on("postgres_changes", { event:"*", schema:"public", table:"workshop_notes", filter:f }, onNote)
     .on("postgres_changes", { event:"DELETE", schema:"public", table:"workshop_notes" }, onNote)   // deletes can't be filtered: only the id comes through
     .on("postgres_changes", { event:"*", schema:"public", table:"workshop_timer", filter:f }, p=>{ if(p.new && p.new.workshop_id) setTimer(p.new, true); })
@@ -233,6 +254,7 @@ function subscribe(id){
     .on("broadcast", { event:"typing" }, m=> onTyping(m.payload || {}))
     .subscribe(status=>{
       if(status === "SUBSCRIBED"){
+        try{ CH.track({ at:Date.now() }); }catch(_){ }
         /* on a reconnect, read everything again so nothing missed while away stays missing */
         if(CH_READY) refreshSoon();
         CH_READY = true;
@@ -552,7 +574,48 @@ function drawHead(){
     + '<div class="meta"><span>📅 '+esc(fmtDate(W.run_on || W.created_at))+'</span>'
     + '<span>Facilitator '+avatar(W.facilitator_id, "sm")+' '+esc(person(W.facilitator_id).name)+'</span>'
     + '<span>Linked space <button class="spc" data-h="space">'+esc(spaceName(W.space_id))+'</button></span>'
-    + '<span class="cnt">'+NOTES.length+' note'+(NOTES.length === 1 ? "" : "s")+'</span></div>';
+    + '<span class="cnt">'+NOTES.length+' note'+(NOTES.length === 1 ? "" : "s")+'</span></div>'
+    + '<div class="people" id="people"></div>';
+  drawPeople();
+}
+
+/* everyone in the workshop: the facilitator, the people invited, and anyone else who wrote a note */
+function peopleIds(){
+  const ids = [];
+  const add = u=>{ if(u && !ids.includes(u)) ids.push(u); };
+  if(W) add(W.facilitator_id);
+  PARTS.forEach(add);
+  NOTES.forEach(n=> add(n.author_id));
+  return ids;
+}
+function countOf(u){ return NOTES.filter(n=> n.author_id === u && String(n.text || "").trim()).length; }
+function drawPeople(){
+  if(!R || !W) return;
+  const el = R.getElementById("people");
+  if(!el) return;
+  const invited = W.audience === "invited";
+  const ids = peopleIds();
+  const on = ids.filter(u=> ONLINE[u]).length;
+  let h = '<div class="pl1"><span class="plh">'+(invited ? "🔒 Invited only" : "👥 Open to the whole team")+'</span>'
+    + '<span class="sub">'+ids.length+' '+(ids.length === 1 ? "person" : "people")+(on ? ' · <b class="onl">'+on+' online now</b>' : '')+' · click a person to see only their notes</span><span class="sp1"></span>'
+    + '<button class="hb" data-h="responses" title="Every person\'s notes, one by one">📋 Responses</button>'
+    + (isFac() && !closed() ? '<button class="hb" data-h="parts" title="Invite or remove people">👥 Participants</button>' : '')
+    + '</div><div class="pchips">';
+  ids.forEach(u=>{
+    const c = countOf(u), isF = W.facilitator_id === u, inv = PARTS.includes(u);
+    h += '<button class="pchip'+(FOCUS === u ? " on" : "")+(ONLINE[u] ? " live" : "")+'" data-h="focus" data-u="'+esc(u)+'" title="'
+      + esc(person(u).name)+(isF ? " · facilitator" : inv ? " · invited" : " · from the team")+(ONLINE[u] ? " · online now" : "")+'">'
+      + '<span class="avw">'+avatar(u, "sm")+'<i class="dotl"></i></span>'+esc(firstName(u))+(isF ? ' <span class="fac">host</span>' : '')
+      + '<span class="pc'+(c ? "" : " zero")+'">'+c+'</span></button>';
+  });
+  h += '</div>';
+  if(FOCUS) h += '<div class="focusbar">Showing only <b>'+esc(person(FOCUS).name)+'</b>\'s notes ('+countOf(FOCUS)+'). Everyone else\'s are faded. <button class="lnk" data-h="clearfocus">Show everyone</button></div>';
+  el.innerHTML = h;
+}
+function setFocus(u){
+  FOCUS = (u && FOCUS !== u) ? u : null;
+  drawPeople();
+  SECTIONS.forEach(s=> drawSection(s.id));
 }
 
 function drawSection(secId){
@@ -575,6 +638,7 @@ function drawSection(secId){
   });
   const cnt = R.querySelector(".meta .cnt");
   if(cnt) cnt.textContent = NOTES.length + " note" + (NOTES.length === 1 ? "" : "s");
+  drawPeople();   // note counts per person
 }
 
 function noteEl(n, sec){
@@ -582,7 +646,7 @@ function noteEl(n, sec){
   const mine = n.author_id === myId();
   const can = canEditNote(n);
   const who = typer(n.id);
-  d.className = "note" + (sec && sec.highlight ? " hl" : "") + (mine ? " mine" : "") + (who ? " busy" : "") + (EDITING === n.id ? " editing" : "");
+  d.className = "note" + (sec && sec.highlight ? " hl" : "") + (mine ? " mine" : "") + (who ? " busy" : "") + (EDITING === n.id ? " editing" : "") + (FOCUS && n.author_id !== FOCUS ? " dim" : "") + (FOCUS && n.author_id === FOCUS ? " lit" : "");
   d.dataset.note = n.id;
   d.draggable = can && EDITING !== n.id;
   let h = "";
@@ -730,15 +794,20 @@ function wire(){
 
 function onHead(a, el){
   if(a === "present"){ setPresent(!PRESENT); return; }
+  if(a === "focus"){ setFocus(el.dataset.u); return; }
+  if(a === "clearfocus"){ setFocus(null); return; }
+  if(a === "responses"){ openResponses(); return; }
+  if(a === "parts"){ openParticipants(); return; }
   if(a === "space"){ if(OPT.openSpace) OPT.openSpace(W.space_id); return; }
   if(a === "link"){
     const u = new URL(location.href); u.search = ""; if(OPT.team) u.searchParams.set("team", OPT.team); u.searchParams.set("wk", W.id); u.hash = "";
     const s = u.toString();
-    (navigator.clipboard ? navigator.clipboard.writeText(s) : Promise.reject()).then(()=> toast("Link copied. Anyone in the team can open it.")).catch(()=> prompt("Copy this link:", s));
+    (navigator.clipboard ? navigator.clipboard.writeText(s) : Promise.reject()).then(()=> toast(W.audience === "invited" ? "Link copied. Only the people invited can open it." : "Link copied. Anyone in the team can open it.")).catch(()=> prompt("Copy this link:", s));
     return;
   }
   if(a === "more"){
     const items = [
+      { label:"👥 Participants", go: openParticipants },
       { label:"✏️ Rename", go: renameWorkshop },
       { label:"🗑 Delete workshop", danger:true, go: deleteWorkshop },
     ];
@@ -816,6 +885,8 @@ async function openNew(){
     + (spaces.length ? spaces.map(s=> '<option value="'+esc(s.id)+'"'+(mkt && s.id === mkt.id ? " selected" : "")+'>'+esc(s.name)+'</option>').join("") : '<option value="">No spaces you can see</option>')
     + '</select></label>'
     + '<label>Date<input id="f-date" type="date" value="'+today()+'"></label>'
+    + '<div class="lbl">Participants <span class="sub">they get a 🔔 and a pop-up with the link</span></div>'
+    + pickerHtml(new Set(), "invited", myId())
     + '<div class="dlg-f"><button class="hb" id="f-cancel">Cancel</button><button class="tb pri" id="f-go">Start workshop</button></div>';
   box.innerHTML = h;
   const sel = DR.getElementById("f-tpl"), title = DR.getElementById("f-title");
@@ -826,6 +897,7 @@ async function openNew(){
     if(!title.dataset.touched) title.value = t.name;
   };
   sel.onchange = sync; title.oninput = ()=> title.dataset.touched = "1"; sync();
+  const pick = wirePicker(DR);
   DR.getElementById("f-cancel").onclick = closeDlg;
   DR.getElementById("f-go").onclick = async ()=>{
     const btn = DR.getElementById("f-go");
@@ -834,7 +906,8 @@ async function openNew(){
     if(!space){ toast("Pick the space this workshop is for."); return; }
     if(!title.value.trim()){ title.focus(); return; }
     btn.disabled = true; btn.textContent = "Starting…";
-    const id = await createWorkshop({ template:t, title:title.value.trim(), space_id:space, run_on:DR.getElementById("f-date").value || today() });
+    const pk = pick();
+    const id = await createWorkshop({ template:t, title:title.value.trim(), space_id:space, run_on:DR.getElementById("f-date").value || today(), audience:pk.audience, people:pk.ids });
     if(!id){ if(DR){ btn.disabled = false; btn.textContent = "Start workshop"; } return; }
     closeDlg();
     if(OPT.open) OPT.open(id);
@@ -847,9 +920,12 @@ async function createWorkshop(o){
   if(!sb){ toast("Not connected to the database."); return null; }
   const id = uuid();
   const rounds = o.template.rounds.map(r=> ({ title:r.title, minutes:Number(r.minutes) || 0, note:r.note || "" }));
-  const w = { id, team_slug:OPT.team, space_id:o.space_id, template_id:o.template.id, title:o.title, run_on:o.run_on, facilitator_id:myId(), status:"live", rounds };
+  const w = { id, team_slug:OPT.team, space_id:o.space_id, template_id:o.template.id, title:o.title, run_on:o.run_on, facilitator_id:myId(), status:"live", rounds, audience:o.audience || "team" };
   let r = await sb.from("workshops").insert(w);
   if(r.error && /template_id|foreign key/i.test(r.error.message || "")){ w.template_id = null; r = await sb.from("workshops").insert(w); }
+  /* before stage26b_workshop_participants.sql has run: start it open to the team, without invites */
+  let noParts = false;
+  if(r.error && /audience/i.test(r.error.message || "")){ delete w.audience; noParts = true; r = await sb.from("workshops").insert(w); }
   if(r.error){ toast("Workshop not started: " + dbErr(r.error)); return null; }
   const secs = [];
   o.template.rounds.forEach((rd, i)=> (rd.sections || []).forEach((s, j)=> secs.push({
@@ -861,10 +937,131 @@ async function createWorkshop(o){
     toast("Workshop not started: " + dbErr(r2.error || r3.error));
     return null;
   }
+  /* participants, and their 🔔 */
+  const ppl = (o.people || []).filter(u=> u && u !== myId());
+  if(noParts && ppl.length) toast("Workshop started, open to the whole team. Inviting people needs supabase/stage26b_workshop_participants.sql to be run first.");
+  else if(ppl.length){
+    const r4 = await sb.from("workshop_participants").insert(ppl.map(u=> ({ workshop_id:id, user_id:u })));
+    if(r4.error) toast("Workshop started, but people weren't added: " + dbErr(r4.error));
+    else {
+      const r5 = await sb.rpc("workshop_invite", { w:id, people:ppl });
+      toast(r5.error ? "People added, but their 🔔 wasn't sent: " + dbErr(r5.error) : "Workshop started. " + ppl.length + " " + (ppl.length === 1 ? "person was" : "people were") + " invited with a 🔔.");
+    }
+  }
   LIST.unshift(Object.assign({ created_at:new Date().toISOString() }, w));
   if(OPT.onChange) OPT.onChange();
   loadList();
   return id;
+}
+
+/* ============================================================ PARTICIPANTS */
+/* the people picker, used by New workshop and 👥 Participants */
+function pickerHtml(sel, audience, hostId){
+  const ppl = teamPeople().filter(p=> p.id && p.id !== hostId).sort((a,b)=> String(a.name).localeCompare(String(b.name)));
+  return '<div class="aud">'
+    + '<label class="rad"><input type="radio" name="aud" value="invited"'+(audience === "invited" ? " checked" : "")+'> <span><b>Only people I invite</b><br><span class="sub">Hidden from everyone else in the team</span></span></label>'
+    + '<label class="rad"><input type="radio" name="aud" value="team"'+(audience !== "invited" ? " checked" : "")+'> <span><b>Whole team can join</b><br><span class="sub">The people you tick still get a 🔔</span></span></label>'
+    + '</div>'
+    + '<div class="pk-h"><input id="pk-q" type="search" placeholder="Search people…"><button type="button" class="hb" id="pk-all">Select all</button><button type="button" class="hb" id="pk-none">Clear</button></div>'
+    + '<div class="pk" id="pk">' + (ppl.length ? ppl.map(p=> '<label class="pkr" data-name="'+esc(String(p.name).toLowerCase())+'"><input type="checkbox" value="'+esc(p.id)+'"'+(sel.has(p.id) ? " checked" : "")+'>'+avatar(p.id, "sm")+'<span>'+esc(p.name)+'</span>'+(ONLINE[p.id] ? '<span class="onl">online</span>' : '')+'</label>').join("") : '<div class="sub">No one else in the team yet.</div>') + '</div>'
+    + '<div class="sub" id="pk-n"></div>';
+}
+function wirePicker(root){
+  const q = root.getElementById("pk-q"), list = root.getElementById("pk"), n = root.getElementById("pk-n");
+  const boxes = ()=> Array.from(list.querySelectorAll('input[type="checkbox"]'));
+  const count = ()=>{ const c = boxes().filter(b=> b.checked).length; n.textContent = c ? c + " selected · you are the host and always in" : "No one selected yet · you are the host and always in"; };
+  if(q) q.oninput = ()=>{ const v = q.value.toLowerCase().trim(); list.querySelectorAll(".pkr").forEach(l=>{ l.style.display = !v || l.dataset.name.includes(v) ? "" : "none"; }); };
+  const vis = ()=> boxes().filter(b=> b.closest(".pkr").style.display !== "none");
+  root.getElementById("pk-all").onclick = ()=>{ vis().forEach(b=> b.checked = true); count(); };
+  root.getElementById("pk-none").onclick = ()=>{ vis().forEach(b=> b.checked = false); count(); };
+  list.addEventListener("change", count); count();
+  return ()=>({
+    audience: (root.querySelector('input[name="aud"]:checked') || {}).value || "team",
+    ids: boxes().filter(b=> b.checked).map(b=> b.value),
+  });
+}
+function openParticipants(){
+  if(!W || !isFac()){ toast("Only the facilitator can change who's invited."); return; }
+  mountDlg();
+  const box = DR.getElementById("dlg");
+  box.innerHTML = '<h3>👥 Participants</h3><div class="sub">People you add get a 🔔 and a pop-up that opens this workshop.</div>'
+    + pickerHtml(new Set(PARTS), W.audience || "team", W.facilitator_id)
+    + '<div class="dlg-f"><button class="hb" id="f-cancel">Cancel</button><button class="tb pri" id="f-go">Save</button></div>';
+  const pick = wirePicker(DR);
+  DR.getElementById("f-cancel").onclick = closeDlg;
+  DR.getElementById("f-go").onclick = async ()=>{
+    const btn = DR.getElementById("f-go"); btn.disabled = true; btn.textContent = "Saving…";
+    const pk = pick(), sb = supa(), id = W.id;
+    const added = pk.ids.filter(u=> !PARTS.includes(u)), removed = PARTS.filter(u=> !pk.ids.includes(u));
+    let err = null;
+    if(!err && removed.length){ const r = await sb.from("workshop_participants").delete().eq("workshop_id", id).in("user_id", removed); err = r.error; }
+    if(!err && added.length){ const r = await sb.from("workshop_participants").insert(added.map(u=> ({ workshop_id:id, user_id:u }))); err = r.error; }
+    if(!err && pk.audience !== (W.audience || "team")){ const r = await sb.from("workshops").update({ audience:pk.audience }).eq("id", id); err = r.error; }
+    if(err){ toast("Not saved: " + dbErr(err)); if(DR){ btn.disabled = false; btn.textContent = "Save"; } return; }
+    PARTS = pk.ids.slice(); W.audience = pk.audience;
+    closeDlg(); drawHead();
+    let msg = "Participants saved.";
+    if(added.length){
+      const r = await sb.rpc("workshop_invite", { w:id, people:added });
+      msg = r.error ? "Saved, but the 🔔 wasn't sent: " + dbErr(r.error) : added.length + " " + (added.length === 1 ? "person" : "people") + " invited with a 🔔.";
+    }
+    if(removed.length) msg += " " + removed.length + " removed.";
+    toast(msg);
+    loadList();
+  };
+}
+
+/* ============================================================ RESPONSES: every person's notes */
+function orderedNotes(list){
+  const sec = id=> sectionById(id) || { round_index:99, order:99, title:"" };
+  return list.slice().sort((a,b)=>{ const A = sec(a.section_id), B = sec(b.section_id);
+    return (A.round_index - B.round_index) || (A.order - B.order) || (a.position - b.position); });
+}
+function openResponses(){
+  if(!W) return;
+  mountDlg();
+  const box = DR.getElementById("dlg");
+  box.classList.add("wide");
+  const ids = peopleIds().sort((a,b)=> countOf(b) - countOf(a));
+  const total = NOTES.filter(n=> String(n.text || "").trim()).length;
+  const wrote = ids.filter(u=> countOf(u)).length;
+  let h = '<div class="rh1"><h3>📋 Responses</h3><span class="sp1"></span><button class="hb" id="r-csv">⬇ Download CSV</button><button class="hb" id="r-x">Close</button></div>'
+    + '<div class="sub">'+total+' notes from '+wrote+' of '+ids.length+' people.'+(ids.length > wrote ? ' Those with no notes yet are at the bottom.' : '')+'</div><div class="resp">';
+  ids.forEach(u=>{
+    const mine = orderedNotes(NOTES.filter(n=> n.author_id === u && String(n.text || "").trim()));
+    h += '<div class="rp"><div class="rph">'+avatar(u)+'<b>'+esc(person(u).name)+'</b>'
+      + (W.facilitator_id === u ? '<span class="fac">host</span>' : '') + (ONLINE[u] ? '<span class="onl">online</span>' : '')
+      + '<span class="sp1"></span><span class="sub">'+mine.length+' note'+(mine.length === 1 ? "" : "s")+'</span>'
+      + (mine.length ? '<button class="lnk" data-focus="'+esc(u)+'">Show on board</button>' : '') + '</div>';
+    if(!mine.length) h += '<div class="sub rpn">No notes yet.</div>';
+    let lastRound = -1;
+    mine.forEach(n=>{
+      const s = sectionById(n.section_id) || {};
+      if(s.round_index !== lastRound){ lastRound = s.round_index; h += '<div class="rr">'+esc(((W.rounds || [])[s.round_index] || {}).title || "")+'</div>'; }
+      h += '<div class="rn"><span class="rs">'+esc(s.title || "")+'</span><span class="rt2">'+esc(n.text)+'</span>'
+        + ((n.tags || []).length ? '<span class="tag on t-'+esc(n.tags[0].replace(/[^a-z]/gi,"").toLowerCase())+'">'+esc(n.tags.join(", "))+'</span>' : '') + '</div>';
+    });
+    h += '</div>';
+  });
+  h += '</div>';
+  box.innerHTML = h;
+  DR.getElementById("r-x").onclick = closeDlg;
+  DR.getElementById("r-csv").onclick = downloadCsv;
+  box.onclick = e=>{ const b = e.target.closest("[data-focus]"); if(b){ const u = b.dataset.focus; closeDlg(); FOCUS = null; setFocus(u); } };
+}
+function downloadCsv(){
+  const q = v=> '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"';
+  const rows = [["Person","Round","Section","Note","Tags","Written at"]];
+  orderedNotes(NOTES.filter(n=> String(n.text || "").trim())).forEach(n=>{
+    const s = sectionById(n.section_id) || {};
+    rows.push([person(n.author_id).name, ((W.rounds || [])[s.round_index] || {}).title || "", s.title || "", n.text, (n.tags || []).join(", "), n.created_at ? new Date(n.created_at).toLocaleString("en-GB") : ""]);
+  });
+  const blob = new Blob(["\ufeff" + rows.map(r=> r.map(q).join(",")).join("\r\n")], { type:"text/csv;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = (W.title || "workshop").replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "-") + "-responses.csv";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=> URL.revokeObjectURL(a.href), 2000);
 }
 
 /* ============================================================ STYLES (DU Buddy's palette) */
@@ -963,20 +1160,65 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
 .note:hover .x,.x:focus-visible{opacity:1}
 .x:hover{background:rgba(176,58,52,.12);color:var(--red)}
 
+/* people in the workshop */
+.people{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.pl1{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.plh{font-weight:700;font-size:13px}
+.onl{color:var(--done);font-weight:600}
+.pchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.pchip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line2);background:var(--card);border-radius:99px;padding:3px 9px 3px 3px;font-size:12.5px;font-weight:600}
+.pchip:hover{border-color:var(--brand)}
+.pchip.on{border-color:var(--brand);background:var(--brand-soft);color:var(--brand)}
+.avw{position:relative;display:inline-flex}
+.dotl{display:none;position:absolute;right:-1px;bottom:-1px;width:8px;height:8px;border-radius:50%;background:#22A35A;border:2px solid #fff}
+.pchip.live .dotl{display:block}
+.pc{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:11px;background:#F1ECE6;border-radius:99px;padding:0 6px;color:var(--ink)}
+.pc.zero{color:#B4A79C}
+.fac{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--brand);background:var(--brand-soft);border-radius:99px;padding:1px 6px}
+.focusbar{margin-top:8px;background:var(--brand-soft);border-radius:8px;padding:7px 10px;font-size:13px}
+.lnk{color:var(--brand);font-weight:600;text-decoration:underline;text-underline-offset:2px;font-size:12.5px}
+.note.dim{opacity:.22;filter:grayscale(.6)}
+.note.lit{box-shadow:0 0 0 2px var(--brand),0 3px 8px rgba(26,22,20,.08)}
+
 /* dialog */
 .scrim{position:fixed;inset:0;background:rgba(26,22,20,.35);z-index:9998}
-.dlg{position:fixed;top:12vh;left:50%;transform:translateX(-50%);width:min(460px,92vw);background:#fff;border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.25);padding:20px;z-index:9999;display:flex;flex-direction:column;gap:12px}
+.dlg{position:fixed;top:6vh;left:50%;transform:translateX(-50%);width:min(500px,94vw);max-height:88vh;overflow:auto;background:#fff;border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.25);padding:20px;z-index:9999;display:flex;flex-direction:column;gap:12px}
 .dlg h3{font-size:18px}
+.dlg > *{flex:none}
 .dlg label{display:flex;flex-direction:column;gap:5px;font-weight:600;font-size:13px}
 .dlg input,.dlg select{font:inherit;font-weight:400;border:1px solid var(--line2);border-radius:8px;padding:8px 10px;background:#fff;color:var(--ink)}
 .tdesc{font-size:12.5px;color:var(--muted);margin-top:-6px}
+.dlg input[type=checkbox],.dlg input[type=radio]{padding:0;border:none;accent-color:var(--brand);width:15px;height:15px;flex:none}
+.dlg .lbl{font-weight:600;font-size:13px;margin-top:2px}
+.aud{display:flex;flex-direction:column;gap:6px}
+.dlg label.rad,.dlg label.pkr{flex-direction:row;align-items:center;gap:8px;font-weight:500}
+.dlg label.rad{align-items:flex-start;border:1px solid var(--line);border-radius:8px;padding:8px 10px;cursor:pointer}
+.dlg label.rad input{margin-top:3px}
+.pk-h{display:flex;gap:6px}
+.pk-h input{flex:1;min-width:0}
+.pk{max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:4px}
+.dlg label.pkr{padding:5px 6px;border-radius:6px;cursor:pointer}
+.dlg label.pkr:hover{background:var(--paper)}
+.pkr .onl{margin-left:auto;font-size:11px}
+.dlg.wide{width:min(760px,94vw)}
+.rh1{display:flex;align-items:center;gap:8px}
+.resp{display:flex;flex-direction:column;gap:10px}
+.rp{border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.rph{display:flex;align-items:center;gap:8px}
+.rpn{margin-top:6px}
+.rr{margin:8px 0 2px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.rn{display:flex;gap:10px;align-items:baseline;padding:4px 0;border-bottom:1px dashed var(--line);font-size:13px}
+.rn:last-child{border-bottom:none}
+.rs{flex:none;width:190px;color:var(--muted);font-size:12px}
+.rt2{flex:1;white-space:pre-wrap;word-break:break-word}
+@media(max-width:600px){.rn{flex-direction:column;gap:2px}.rs{width:auto}}
 .dlg-f{display:flex;justify-content:flex-end;gap:8px;margin-top:4px}
 .dlg-f .tb{padding:7px 14px;font-size:13.5px}
 `;
 
 /* ============================================================ API */
 window.WK = {
-  /* once after sign-in. opt: { supa, team, me(), people(), spaces(), spaceName(id), isAdmin(), canCreate(),
+  /* once after sign-in. opt: { supa, team, me(), people(), teamPeople(), spaces(), spaceName(id), isAdmin(), canCreate(),
      toast(msg), onChange(), open(id), openSpace(spaceId), onDeleted(id), menu(anchor, items) } */
   boot: function(opt){
     OPT = Object.assign({}, OPT, opt || {});
@@ -999,6 +1241,7 @@ window.WK = {
     if(CUR !== id){
       if(EDITING) finishEdit(true);
       CUR = id; W = null; SECTIONS = []; NOTES = []; TIMER = null; TYPING = {}; LOAD_ERR = ""; LAST_SCROLL_SIG = "";
+      PARTS = []; ONLINE = {}; FOCUS = null;
       draw();
       syncClock();
       subscribe(id);
@@ -1018,7 +1261,7 @@ window.WK = {
     setPresent(false);
     unsubscribe();
     clearInterval(TICK); TICK = null;
-    CUR = null; W = null; NOTES = []; SECTIONS = []; TIMER = null;
+    CUR = null; W = null; NOTES = []; SECTIONS = []; TIMER = null; PARTS = []; ONLINE = {}; FOCUS = null;
     if(HOST) HOST.remove();
   },
   current: function(){ return CUR; },
