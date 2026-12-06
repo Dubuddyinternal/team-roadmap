@@ -18825,6 +18825,7 @@ function workshopOpts(){
     supa: SUPA, team: TEAM, toast: toast,
     me: ()=>{ const u=currentUser(); return u ? { id:u.id, name:userDisplayName(u) } : null; },
     people: ()=> USERS.map(u=>({ id:u.id, name:userDisplayName(u), color:userAvatarColor(u) })),
+    teamPeople: ()=> USERS.filter(u=> isMember(u, TEAM)).map(u=>({ id:u.id, name:userDisplayName(u), color:userAvatarColor(u) })),   /* who can be invited */
     /* the spaces a workshop can be linked to: every space you can see */
     spaces: ()=> (CSPACES.list||[]).filter(cs=> canViewSpace(csRef(cs)) && !["procdept","module"].includes(cs.type)).map(cs=>({ id:cs.id, name:cs.name })),
     spaceName: id=>{ const cs=(CSPACES.list||[]).find(x=>x.id===id); return cs ? cs.name : "a space that was removed"; },

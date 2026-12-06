@@ -8,6 +8,30 @@ This is **phase 1** of the spec (*Brand Workshop tab for DU Buddy spaces*, 6 Dec
 
 Run `supabase/stage26a_workshops.sql` in the Supabase SQL editor. It only adds things and is safe to run twice. Until it has run, the sidebar shows **＋ New workshop**, and starting one says "Workshops aren't set up in the database yet".
 
+Then run `supabase/stage26b_workshop_participants.sql` for **participants** (who's invited, invited-only workshops, the 🔔 invite). Until it has run, new workshops are open to the whole team and inviting people says so.
+
+Then run `supabase/stage26c_workshop_reveal.sql` for **own cards / all cards** and **Change facilitator**. Until it has run, everyone sees all cards.
+
+## Own cards or all cards, and changing the facilitator
+
+| Where | What |
+|---|---|
+| ＋ New workshop → **Cards** | **Each person sees only their own** (the default) or **Everyone sees all cards**. |
+| Workshop header → **🙋 My cards / 👀 All cards** tabs | Everyone can switch to My cards. **All cards** shows 🔒 and is greyed out for participants until the facilitator shows them; then it opens for everyone (they get a message and switch to it). The facilitator always sees all. |
+| Facilitator → **👀 Show all cards to everyone** / **🙈 Hide others' cards** | Next to the tabs. Hiding again takes everyone back to their own cards. |
+| Facilitator → **Change** next to their name (also ⋯ → 🎤 Change facilitator) | Hand the workshop to someone else in the team. The old facilitator stays in as a participant. Only the new facilitator controls the timer, rounds, participants and cards after that. |
+
+Own cards is enforced by the database: until the facilitator shows all cards, other people's cards are never sent to a participant's browser, live updates included. While hidden, participants see "–" instead of other people's note counts.
+
+## Participants and seeing each person's responses
+
+| Where | What |
+|---|---|
+| ＋ New workshop → **Participants** | Tick people from the team (search, Select all, Clear). Choose **Only people I invite** (hidden from everyone else, enforced by the database) or **Whole team can join**. Everyone ticked gets a 🔔 and a pop-up; clicking it opens the workshop. |
+| Workshop header → **👥 Participants** (also in ⋯) | The facilitator adds or removes people, or switches between invited-only and whole team. Only newly added people get a 🔔. |
+| Workshop header → people row | Everyone in the workshop (host, invited, and anyone else who wrote a note), how many notes each has written, and a green dot on whoever has the workshop open right now. **Click a person** to fade everyone else's notes and outline theirs; **Show everyone** goes back. |
+| Workshop header → **📋 Responses** | Each person's notes, one card per person, grouped by round and box, with tags. People with no notes yet are listed at the bottom. **Show on board** jumps to that person's notes. **⬇ Download CSV** gives every note with person, round, box, text, tags and time (opens in Excel or Google Sheets). |
+
 ## What's in phase 1
 
 | Where | What |
@@ -24,7 +48,8 @@ Run `supabase/stage26a_workshops.sql` in the Supabase SQL editor. It only adds t
 
 | Action | Who |
 |---|---|
-| See workshops and notes | Anyone in the team |
+| See workshops and notes | Anyone in the team, or for an invited-only workshop: its participants, the facilitator and team admins |
+| Invite or remove people | The facilitator or a team admin |
 | Start a workshop | Editors and above |
 | Add notes | Anyone in the team, until the workshop is closed |
 | Edit, move, tag or delete a note | Its author, or the facilitator |
@@ -42,7 +67,7 @@ The spec says "the creator, or a **space** admin". Space roles live in the app's
 |---|---|
 | Board, notes, timer, live sync, New workshop dialog | `workshop.js` (`window.WK`), drawn in a shadow root |
 | Sidebar section, routing, View all, boot | `index.html`: search for `workshopSidebar`, `workshopOpts`, `renderContentWorkshop`, `view==="workshop"` |
-| Database | `supabase/stage26a_workshops.sql`: `workshop_templates`, `workshops`, `workshop_sections`, `workshop_notes`, `workshop_votes`, `workshop_timer`, their rules, Realtime, and the Brand & Marketing template |
+| Database | `supabase/stage26c_workshop_reveal.sql`: `workshops.show_all`, the notes read rule, the new-facilitator check. `supabase/stage26b_workshop_participants.sql`: `workshops.audience`, `workshop_participants`, `workshop_invite()` (the 🔔, `ref` = `wk:<id>`, opened by `notifications.js`). `supabase/stage26a_workshops.sql`: `workshop_templates`, `workshops`, `workshop_sections`, `workshop_notes`, `workshop_votes`, `workshop_timer`, their rules, Realtime, and the Brand & Marketing template |
 | The template | In the SQL (row id `7b1c2a4e-…b001`, shared by every team) and as a fallback copy at the top of `workshop.js` (`BRAND`), used when the table can't be read. Keep the two in step. |
 
 Templates are copied into a workshop when it starts (`workshops.rounds` and `workshop_sections`), so editing a template never changes a past session.
@@ -55,5 +80,5 @@ Templates are copied into a workshop when it starts (`workshops.rounds` and `wor
 ## Open questions from the spec
 
 - **Real-time service:** answered. The app already uses Supabase Realtime (Maverick Admin does), so workshops use it too. No new service.
-- **Guests from other spaces or outside the team:** still open. Today only members of the team can see or join a workshop.
+- **Guests from other spaces or outside the team:** partly answered. The facilitator picks participants from the team and can make a workshop invited-only. People outside the team still can't join.
 - **85 or 80 minutes:** the spec's summary says about 85 minutes, but its rounds add up to 80 (5 + 10 + 10 + 10 + 15 + 10 + 15 + 5). The app shows 80. Change a round's minutes in the template if 85 was meant.
