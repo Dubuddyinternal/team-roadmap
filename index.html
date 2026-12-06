@@ -36,6 +36,8 @@
 <script src="horizon-space.js"></script>
 <!-- Maverick Admin: review creators' videos from maverick.dubuddy.in, verify published links, release payouts — maverick-space.js -->
 <script src="maverick-space.js"></script>
+<!-- Workshops: timed sticky-note brainstorms under Spaces in the sidebar, live for the team — workshop.js -->
+<script src="workshop.js"></script>
 <!-- Monthly feedback (My Team tab + Administration) and the suggestion box to Sumit (monthly-feedback.js) -->
 <script src="monthly-feedback.js"></script>
 <script src="hr.js"></script><!-- HR files: My HR file + Administration → Employees (HR) -->
@@ -618,6 +620,15 @@ tr.in-mvp .an-rowhead{border-left:3px solid var(--indigo)}
 .ws-item .dot.rm{background:var(--indigo)}
 .ws-item .ws-n{margin-left:auto;font-family:var(--mono);font-size:10px;color:var(--muted)}
 .ws-item .dot.cs{background:var(--done)}
+/* WORKSHOPS in the sidebar (workshop.js): the dot pulses while a workshop's timer runs */
+.ws-item .dot.wk{background:var(--line-strong)}
+.ws-item .dot.wk.live{background:var(--indigo)}
+.ws-item .dot.wk.run{background:var(--indigo);animation:wkpulse 1.4s ease-in-out infinite}
+@keyframes wkpulse{0%,100%{box-shadow:0 0 0 0 rgba(232,98,43,.55)}50%{box-shadow:0 0 0 5px rgba(232,98,43,0)}}
+.ws-item.ws-new{border-style:dashed;background:transparent;color:var(--indigo);justify-content:center}
+.ws-item.ws-new:hover{background:var(--indigo-soft);border-color:var(--indigo)}
+/* 🖥 Present: the workshop alone on screen, for screen-sharing */
+body.wk-present .pane-topbar,body.wk-present .rail-open-btn,body.wk-present #foot{display:none !important}
 .ws-item .ws-type{margin-left:auto;font-family:var(--mono);font-size:9px;letter-spacing:.05em;color:var(--muted);text-transform:uppercase}
 .ws-item .ws-del{margin-left:6px;color:var(--muted);font-size:14px;line-height:1;padding:0 3px;border-radius:4px}
 .ws-item .ws-del:hover{color:var(--blocked);background:var(--blocked-bg)}
@@ -6187,6 +6198,7 @@ function placeSnapshot(){
     view, lastWs, activeModule, activeCspace, activeSection, activeRmap, devSpace, activeCycle,
     okrView2, paneTab, contentMode, page, adminView, mtView, y: window.scrollY || 0,
     socialView, discView, pdtView, campView, watchView, horizonView, maverickView, // the tab inside a space
+    activeWorkshop,                                                   // the workshop open (workshop.js)
     sxOpen: (window.SX && SX.openState) ? SX.openState() : null,     // a card or idea open in Social Media
     cxOpen: (window.CX && CX.openState) ? CX.openState() : null,     // a card open on a campaign board
   };
@@ -6260,6 +6272,7 @@ function restorePlace(){
     if(typeof p.watchView === "string") watchView = p.watchView;
     if(typeof p.horizonView === "string") horizonView = p.horizonView;
     if(typeof p.maverickView === "string") maverickView = p.maverickView;
+    if(p.view === "workshop"){ if(!p.activeWorkshop) throw 0; activeWorkshop = p.activeWorkshop; }
     // and that this person may still see
     if(typeof spaceViewAllowed === "function" && !spaceViewAllowed()) throw 0;
     _pendingPlace = { page: p.page || "", adminView: p.adminView, mtView: p.mtView, y: p.y || 0, sxOpen: p.sxOpen || null, cxOpen: p.cxOpen || null };
@@ -6856,6 +6869,7 @@ let socialView = "summary";    // Social Media space: targets | summary | ideati
 let campView = "details";      // Campaign space: details | board | roles | reminders | calendar (campaign-space.js)
 let horizonView = "topics";    // Widen our Horizon space: topics | fill | check | learn (horizon-space.js)
 let maverickView = "all";      // Maverick Admin space: all | review | verify | payouts | emails (maverick-space.js)
+let activeWorkshop = null;     // the workshop open when view === "workshop" (workshop.js)
 let watchView = "companies";   // Keep an Eye space: companies | fill | updates | compare (watch-space.js)
 const MKT_OPEN = {};           // Marketing spaces open in the sidebar (this visit)
 // the Marketing space a space lives inside (or null)
@@ -8113,7 +8127,8 @@ async function start(){
   if(db) notifBoot();   // 🔔 bell + pop-ups (notifications.js)
   if(db && typeof pitchImport === "function") pitchImport();   // file the team's product pitches into the product space
   if(db && typeof sidBoot === "function") sidBoot();            // student ideas inbox count + fresh vote counts
-  if(db && SUPA && window.MX && (hasPerm("review_maverick") || hasPerm("pay_maverick"))) MX.boot(maverickOpts());   // Maverick: live new videos + what's waiting
+  if(db && SUPA && window.MX && (hasPerm("review_maverick") || hasPerm("pay_maverick"))) MX.boot(maverickOpts());
+  if(db && SUPA && window.WK && currentUser()) WK.boot(workshopOpts());   // Workshops: the sidebar list, live, and ?wk=<id> links   // Maverick: live new videos + what's waiting
   // approvers: a gentle nudge when teammate requests are waiting
   if(db && hasPerm("approve_requests")){
     refreshPendingCount().then(n=>{ if(n) toast("\uD83D\uDE4B " + n + " teammate request" + (n>1?"s":"") + " waiting \u2014 Administration \u2192 Requests"); });
@@ -8921,6 +8936,11 @@ function openAllList(kind){
     RMAPS.maps.filter(m=>canViewSpace(rmapRef(m)) && !m.ourTodo).forEach(m=>{
       items.push({name:m.name, sub:"Roadmap", dot:"rm", go:()=>{ view="rmap"; activeRmap=m.id; renderAll(); }});
     });
+  } else if(kind==="workshops"){
+    (window.WK ? WK.all() : []).forEach(w=>{
+      items.push({name:w.title, sub:(w.status==="closed" ? "Closed" : w.running ? "Running now" : "Live") + " \u00b7 " + (w.run_on || "").slice(0,10) + " \u00b7 " + w.spaceName,
+        dot:"wk"+(w.running ? " run" : w.status==="live" ? " live" : ""), go:()=> openWorkshop(w.id)});
+    });
   } else {
     if(!BUILTIN_HIDDEN.bugs) items.push({name:"Bugs", sub:"Bugs", dot:"", go:()=>{ view="bugs"; renderAll(); }});
     if(!BUILTIN_HIDDEN.dev) items.push({name:"Development", sub:"Scrum", dot:"", go:()=>{ view="dev"; devSpace=null; devSprint=null; renderAll(); }});
@@ -8932,7 +8952,7 @@ function openAllList(kind){
   back.onclick=(e)=>{ if(e.target===back) closeAllList(); };
   const p=document.createElement("div"); p.className="alllist-panel";
   const head=document.createElement("div"); head.className="alllist-head";
-  const h=document.createElement("h3"); h.textContent = kind==="roadmaps" ? "All roadmaps" : "All spaces";
+  const h=document.createElement("h3"); h.textContent = kind==="roadmaps" ? "All roadmaps" : kind==="workshops" ? "All workshops" : "All spaces";
   const x=document.createElement("button"); x.className="alllist-x"; x.textContent="\u00d7"; x.onclick=closeAllList;
   head.append(h,x); p.appendChild(head);
   const search=document.createElement("input"); search.className="alllist-search"; search.type="search"; search.placeholder="Search\u2026";
@@ -9015,6 +9035,7 @@ function workTabs(){
   if(view==="watch" && window.WX) return WX.tabs.map(([key,label])=>({key, label}));
   if(view==="horizon" && window.HX) return HX.tabs.map(([key,label])=>({key, label}));
   if(view==="maverick") return [];   /* maverick-space.js draws its own tabs, with counts */
+  if(view==="workshop") return [];   /* workshop.js: one board, no tabs */
   const l = view==="rmap" ? ({lanes:"Lanes", gantt:"Gantt", swimlane:"Swimlanes", wbs:"Project Gantt"}[rmapViewOf(currentRmap())] || "Timeline") : view==="okr" ? "Objectives"
     : (view==="bugs"||view==="cbugs") ? "Board" : view==="content" ? "Board"
     : view==="ideas" ? "Ideas" : view==="admin" ? "Admin" : "Board";
@@ -9050,7 +9071,7 @@ function renderTabs(){
   if(_th) tabFix(_th);
   const actKey = workTabActiveKey();
   let _prevFlow = false;
-  ((view==="social" || view==="campaign" || view==="watch" || view==="horizon" || view==="maverick" || (_th && !tabAllowed(_th, "summary"))) ? [] : [{summary:true,label:"Summary"}])
+  ((view==="social" || view==="campaign" || view==="watch" || view==="horizon" || view==="maverick" || view==="workshop" || (_th && !tabAllowed(_th, "summary"))) ? [] : [{summary:true,label:"Summary"}])
     .concat(workTabs().filter(t=> !_th || tabAllowed(_th, t.key))).forEach(t=>{
     if(t.flow && _prevFlow){ const ar=document.createElement("span"); ar.className="tab-flow"; ar.textContent="\u2192"; ar.setAttribute("aria-hidden","true"); strip.appendChild(ar); }   // Epics → Backlog → Board
     _prevFlow = !!t.flow;
@@ -9067,7 +9088,7 @@ function renderTabs(){
 }
 function renderHeader(){
   const _rm = view==="rmap" ? RMAPS.maps.find(m=>m.id===activeRmap) : null;
-  $("rm-title").textContent = view==="todo" ? (typeof todoTitle==="function" ? todoTitle() : "My To-do") : view==="admin" ? "Administration" : view==="okr" ? "Team OKRs" : view==="content" ? "Educational Content Roadmap" : view==="ideas" ? "Team Ideas" : view==="dev" ? "Development Board" : view==="bugs" ? "Bugs & Issues" : view==="cbugs" ? ((CSPACES.list.find(x=>x.id===activeCspace)||{}).name || "Bugs board") : view==="disc" ? (((currentDisc()||{}).name) || "Product roadmap") : view==="social" ? (((currentSocial()||{}).name) || "Social Media") : view==="campaign" ? (((currentCampaign()||{}).name) || "Campaign") : view==="watch" ? (((currentWatch()||{}).name) || "Keep an Eye") : view==="maverick" ? (((currentMaverick()||{}).name) || "Maverick Admin") : view==="horizon" ? (((currentHorizon()||{}).name) || "Widen our Horizon") : view==="pdt" ? (((currentPdt()||{}).name) || "Product All in One") : view==="rmap" ? ((_rm && _rm.name) || "Roadmap") : (DATA.title || "Product Roadmap");
+  $("rm-title").textContent = view==="todo" ? (typeof todoTitle==="function" ? todoTitle() : "My To-do") : view==="admin" ? "Administration" : view==="okr" ? "Team OKRs" : view==="content" ? "Educational Content Roadmap" : view==="ideas" ? "Team Ideas" : view==="dev" ? "Development Board" : view==="bugs" ? "Bugs & Issues" : view==="cbugs" ? ((CSPACES.list.find(x=>x.id===activeCspace)||{}).name || "Bugs board") : view==="disc" ? (((currentDisc()||{}).name) || "Product roadmap") : view==="social" ? (((currentSocial()||{}).name) || "Social Media") : view==="campaign" ? (((currentCampaign()||{}).name) || "Campaign") : view==="watch" ? (((currentWatch()||{}).name) || "Keep an Eye") : view==="maverick" ? (((currentMaverick()||{}).name) || "Maverick Admin") : view==="workshop" ? ((window.WK && WK.title()) || "Workshop") : view==="horizon" ? (((currentHorizon()||{}).name) || "Widen our Horizon") : view==="pdt" ? (((currentPdt()||{}).name) || "Product All in One") : view==="rmap" ? ((_rm && _rm.name) || "Roadmap") : (DATA.title || "Product Roadmap");
   $("rm-subtitle").textContent = view==="todo"
     ? ""
     : view==="okr"
@@ -18796,6 +18817,60 @@ function renderContentHorizon(){
     },
   });
 }
+/* ---------- Workshops (workshop.js) ----------
+   A WORKSHOPS section under Spaces in the sidebar. Each workshop is linked to one space; the board,
+   notes and shared timer live in Supabase (stage26a_workshops.sql), not in team_data. */
+function workshopOpts(){
+  return {
+    supa: SUPA, team: TEAM, toast: toast,
+    me: ()=>{ const u=currentUser(); return u ? { id:u.id, name:userDisplayName(u) } : null; },
+    people: ()=> USERS.map(u=>({ id:u.id, name:userDisplayName(u), color:userAvatarColor(u) })),
+    /* the spaces a workshop can be linked to: every space you can see */
+    spaces: ()=> (CSPACES.list||[]).filter(cs=> canViewSpace(csRef(cs)) && !["procdept","module"].includes(cs.type)).map(cs=>({ id:cs.id, name:cs.name })),
+    spaceName: id=>{ const cs=(CSPACES.list||[]).find(x=>x.id===id); return cs ? cs.name : "a space that was removed"; },
+    isAdmin: ()=> iAmTeamAdmin(),           /* the database lets team admins run any workshop, like its facilitator */
+    canCreate: ()=> can("editor"),
+    onChange: ()=>{ if(view!=="okr") renderAll(); },
+    open: id=> openWorkshop(id),
+    openSpace: id=>{ const cs=(CSPACES.list||[]).find(x=>x.id===id); if(cs && canViewSpace(csRef(cs))) navToSpace(cs); else toast("You can't open that space."); },
+    onDeleted: ()=>{ activeWorkshop = null; view = "roadmap"; defaultView(); renderAll(); },
+    menu: (anchor, items)=> openRowMenu(anchor, items),
+  };
+}
+function openWorkshop(id){ view = "workshop"; activeWorkshop = id; activeCspace = null; renderAll(); const _pn = document.querySelector("main.pane"); if(_pn) _pn.scrollTop = 0; }
+function renderContentWorkshop(){
+  const wrap = $("content");
+  /* the same workshop again: keep the board as it is, so a note being typed keeps its text and caret */
+  if(!(WK.current()===activeWorkshop && WK.isIn(wrap))) wrap.innerHTML = "";
+  WK.render(activeWorkshop, wrap, workshopOpts());
+}
+function workshopSidebar(ws){
+  const lbl = document.createElement("div");
+  lbl.className = "ws-label"; lbl.textContent = "Workshops";
+  ws.appendChild(lbl);
+  WK.sidebar().forEach(w=>{
+    const b = document.createElement("button");
+    b.className = "ws-item"+(view==="workshop" && activeWorkshop===w.id ? " active" : "");
+    b.innerHTML = '<span class="dot wk'+(w.running ? " run" : w.status==="live" ? " live" : "")+'"></span><span></span>';
+    b.querySelector("span:last-child").textContent = w.title;
+    b.title = w.running ? "Running now" : w.status==="closed" ? "Closed" : "Live";
+    b.onclick = ()=> openWorkshop(w.id);
+    ws.appendChild(b);
+  });
+  if(can("editor")){
+    const nb = document.createElement("button");
+    nb.className = "ws-item ws-new"; nb.textContent = "\uFF0B New workshop";
+    nb.onclick = ()=> WK.openNew();
+    ws.appendChild(nb);
+  }
+  if(WK.count()){
+    const more = document.createElement("button");
+    more.className = "ws-item ws-more";
+    more.textContent = "View all workshops (" + WK.count() + ")";
+    more.onclick = ()=> openAllList("workshops");
+    ws.appendChild(more);
+  }
+}
 /* ---------- Maverick Admin space (maverick-space.js) ---------- */
 function currentMaverick(){ return (CSPACES.list||[]).find(x=>x.id===activeCspace && x.type==="maverick") || null; }
 function maverickOpts(){
@@ -20317,6 +20392,7 @@ function renderContentBugs(cs){
 /* ---------- render dispatcher ---------- */
 function renderAll(){
   if(!DATA || !OKRS || !CONTENT) return;
+  if(view!=="workshop" && window.WK) WK.leave();   // workshop.js: stop its live channel and Present mode
   renderHeader();
   // a campaign's Campaign Details opens on its own hero (campaign-space.js), so the page title steps aside
   document.body.classList.toggle("cx-hero", view==="campaign" && campView==="details");
@@ -20384,7 +20460,7 @@ function renderAll(){
   renderCompanyVision();
   if($("space-crumb")) $("space-crumb").textContent = view==="okr" ? "OKRs" : view==="admin" ? "Administration" : "Workspace";
   if($("vision-toggle")) $("vision-toggle").style.display = view!=="todo" && (DATA.companyVision || editMode) ? "" : "none";
-  const _ph = document.querySelector(".pane-head"); if(_ph) _ph.style.display = view==="todo" ? "none" : "";   // My To-do starts straight with its tabs
+  const _ph = document.querySelector(".pane-head"); if(_ph) _ph.style.display = (view==="todo" || view==="workshop") ? "none" : "";   // My To-do starts straight with its tabs
   const WORKSPACE_VIEWS = WORKSPACE_GROUPS.flatMap(g=>g.items);
   // top-right: Workspace vs OKRs, active one filled
   $("nav-a").classList.toggle("ghost", view==="okr");
@@ -20715,6 +20791,8 @@ function renderAll(){
       // new top-level spaces are added from the profile menu (＋ Add a space) or Administration → Spaces,
       // for roles given "Add spaces" — not from the sidebar. "＋ Add space" inside a Marketing space still adds to it.
     });
+    /* ---- WORKSHOPS (workshop.js): live and recent workshops, ＋ New workshop, View all workshops ---- */
+    if(window.WK && SUPA && currentUser()) workshopSidebar(ws);
   }
   // Educational Content sections now live as content-type spaces under SPACES.
   $("edu-switch").innerHTML = "";
@@ -20771,6 +20849,12 @@ function renderAll(){
     $("mods").innerHTML = "";
     if(!spaceViewAllowed() || !currentHorizon() || !window.HX) { activeCspace = null; view = "roadmap"; defaultView(); if(view==="horizon"){ view = "okr"; } renderAll(); return; }
     renderContentHorizon();
+  }
+  else if(view==="workshop"){
+    $("side-title").style.display = "none";
+    $("mods").innerHTML = "";
+    if(!window.WK || !activeWorkshop){ activeWorkshop = null; view = "roadmap"; defaultView(); renderAll(); return; }
+    renderContentWorkshop();
   }
   else if(view==="watch"){
     $("side-title").style.display = "none";
