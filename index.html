@@ -3042,6 +3042,13 @@ body.rm-chart #pane-work > .controls{display:none}
 .msg-line .msg-cp:hover{opacity:1}
 .msg-none{color:var(--muted);font-size:13.5px;font-style:italic;padding:4px 0}
 .msg-add{margin-top:8px}
+.msg-chips{display:flex;flex-wrap:wrap;gap:6px}
+.msg-chip{border:1px solid var(--line-strong);background:var(--card);border-radius:999px;padding:4px 10px;font:inherit;font-size:12.5px;cursor:pointer;color:var(--ink)}
+span.msg-chip{cursor:default}
+.msg-chip.on{background:var(--accent,#e8622c);border-color:var(--accent,#e8622c);color:#fff}
+.msg-chip.msg-other{border-style:dashed;color:var(--muted)}
+.msg-about{width:100%;box-sizing:border-box;font:inherit;font-size:13.5px;border:1px solid var(--line-strong);border-radius:7px;padding:6px 8px;background:var(--card);resize:vertical}
+.msg-aboutro{font-size:13.5px;color:var(--muted);line-height:1.45;white-space:pre-wrap}
 .msg-sub{font-size:12px;font-weight:700;letter-spacing:.02em;color:var(--muted);margin:12px 0 6px}
 .msg-rhead + .msg-sub{margin-top:4px}
 .msg-theirs .msg-line > span{border-left-color:#9a9a9a;color:var(--muted)}
@@ -14122,13 +14129,15 @@ function mktAgreementPane(mk){
   wrap.appendChild(block);
 }
 /* the 💬 Our messaging tab: what the team says about us, so everyone stays aligned.
-   mk.messaging = { who:[line], rivals:[{ id, name, claims:[their claim], lines:[our claim against them] }] } — saved with the space, like Our agreement.
+   mk.messaging = { who:[line], pillars:[{ id, name, about, channels:[channel] }], rivals:[{ id, name, claims:[their claim], lines:[our claim against them] }] } — saved with the space, like Our agreement.
    Heads and editors change it; everyone else reads it and can copy a line. */
+const MSG_CHANNELS = ["Instagram","YouTube","YouTube Shorts","WhatsApp","Telegram","App","Website / Blog","Email","LinkedIn","X (Twitter)","Facebook","SMS"];
 function mktMessaging(mk){
   if(!mk.messaging) mk.messaging = { who:["NTA-like interface","All PYQs in one place"],
     rivals:[{ id:"rv-books", name:"Books", claims:[], lines:[] }, { id:"rv-coaching", name:"Coaching", claims:[], lines:[] }] };
   mk.messaging.who = mk.messaging.who || []; mk.messaging.rivals = mk.messaging.rivals || [];
-  mk.messaging.rivals.forEach(r=>{ r.claims = r.claims || []; r.lines = r.lines || []; });   /* claims: what they say; lines: our claims against them */
+  mk.messaging.rivals.forEach(r=>{ r.claims = r.claims || []; r.lines = r.lines || []; });
+  mk.messaging.pillars = mk.messaging.pillars || [];   /* 🧱 content pillars: [{ id, name, about, channels:[name] }] */   /* claims: what they say; lines: our claims against them */
   return mk.messaging;
 }
 function mktMessagingPane(mk){
@@ -14171,6 +14180,46 @@ function mktMessagingPane(mk){
     who.appendChild(lines(D.who, "No lines yet."));
     if(editMode) who.appendChild(addBtn("＋ Add a line", ()=>{ D.who.push(""); draw(); focusLast(".msg-sec:first-child textarea"); }));
     body.appendChild(who);
+    /* 🧱 our content pillars: the kinds of content we make, and the channels each reaches users on */
+    const pl = el("div", "msg-sec");
+    pl.append(el("h3", "", "🧱 Our content pillars"), el("div", "hint", "The types of content we make, and which channels each one is delivered to users on."));
+    const pg = el("div", "msg-rivals");
+    if(!D.pillars.length && !editMode) pg.appendChild(el("div", "msg-none", "No content pillars yet."));
+    D.pillars.forEach((c, i)=>{
+      const card = el("div", "msg-rival msg-pillar"); card.dataset.pl = c.id;
+      const h = el("div", "msg-rhead");
+      if(editMode){
+        const nm = el("input"); nm.value = c.name; nm.placeholder = "Content type, e.g. PYQ explainers"; nm.maxLength = 80; nm.oninput = ()=>{ c.name = nm.value; };
+        const x = el("button", "rml-mini", "×"); x.title = "Remove this pillar"; x.style.opacity = "1";
+        x.onclick = ()=>{ if((c.about || "").trim() && !confirm("Remove " + (c.name || "this pillar") + "?")) return; D.pillars.splice(i, 1); draw(); };
+        h.append(nm, x); card.appendChild(h);
+        const ab = el("textarea", "msg-about"); ab.rows = 2; ab.value = c.about || ""; ab.maxLength = 500; ab.placeholder = "What it is, in a line (optional)";
+        ab.oninput = ()=>{ c.about = ab.value; }; card.appendChild(ab);
+      } else {
+        h.appendChild(el("b", "", c.name)); card.appendChild(h);
+        if((c.about || "").trim()) card.appendChild(el("div", "msg-aboutro", c.about));
+      }
+      card.appendChild(el("div", "msg-sub", "📣 Delivered via"));
+      const chips = el("div", "msg-chips");
+      if(editMode){
+        const all = MSG_CHANNELS.concat(c.channels.filter(x=> MSG_CHANNELS.indexOf(x) < 0));
+        all.forEach(ch=>{
+          const on = c.channels.indexOf(ch) >= 0;
+          const b = el("button", "msg-chip" + (on ? " on" : ""), (on ? "✓ " : "") + ch); b.type = "button";
+          b.onclick = ()=>{ c.channels = on ? c.channels.filter(x=> x!==ch) : c.channels.concat([ch]); draw(); };
+          chips.appendChild(b);
+        });
+        const other = el("button", "msg-chip msg-other", "＋ Other"); other.type = "button";
+        other.onclick = ()=>{ const v = String(prompt("Channel name, e.g. Telegram group") || "").trim().slice(0, 40); if(v && c.channels.indexOf(v) < 0){ c.channels = c.channels.concat([v]); draw(); } };
+        chips.appendChild(other);
+      } else if(c.channels.length) c.channels.forEach(ch=> chips.appendChild(el("span", "msg-chip on", ch)));
+      else chips.appendChild(el("span", "msg-none", "No channels yet."));
+      card.appendChild(chips);
+      pg.appendChild(card);
+    });
+    pl.appendChild(pg);
+    if(editMode) pl.appendChild(addBtn("＋ Add a content pillar", ()=>{ D.pillars.push({ id:"pl-" + Date.now().toString(36), name:"", about:"", channels:[] }); draw(); focusLast(".msg-pillar .msg-rhead input"); }));
+    body.appendChild(pl);
     /* ⚔️ our competitors, each with our punch lines against them */
     const rv = el("div", "msg-sec");
     rv.append(el("h3", "", "⚔️ Our competitors"), el("div", "hint", "Books, coaching, other apps… Under each: what they claim, then our claims against them."));
@@ -14207,7 +14256,9 @@ function mktMessagingPane(mk){
     save.onclick = ()=>{
       const clean = a=> a.map(x=> String(x || "").trim()).filter(Boolean);
       if(D.rivals.some(r=> !String(r.name || "").trim() && clean(r.lines.concat(r.claims)).length)){ toast("Give every competitor a name"); return; }
+      if(D.pillars.some(c=> !String(c.name || "").trim() && (String(c.about || "").trim() || c.channels.length))){ toast("Give every content pillar a name"); return; }
       M.who = clean(D.who);
+      M.pillars = D.pillars.filter(c=> String(c.name || "").trim()).map(c=> ({ id:c.id, name:String(c.name).trim(), about:String(c.about || "").trim(), channels:c.channels.slice() }));
       M.rivals = D.rivals.filter(r=> String(r.name || "").trim()).map(r=> ({ id:r.id, name:String(r.name).trim(), claims:clean(r.claims), lines:clean(r.lines) }));
       pushAll(); renderAll(); toast("Messaging saved");
     };
