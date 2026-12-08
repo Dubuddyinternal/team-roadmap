@@ -14278,6 +14278,9 @@ function mktTalksPane(mk){
     people: ()=> USERS.map(u=> ({ id:u.id, name:userDisplayName(u) })),
     canEdit: ()=> can("editor"),     /* the database lets anyone who can edit in the team change any row */
     isAdmin: ()=> iAmTeamAdmin(),
+    /* the team's own columns (its own questions), saved with the space like Our messaging */
+    getCols: ()=> mk.talkCols || [],
+    saveCols: cols=>{ mk.talkCols = cols; pushAll(); },
   });
 }
 /* 👥 who an agreement is on: a button showing the names; editors tick people from the team */
