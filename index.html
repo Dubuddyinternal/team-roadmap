@@ -9049,6 +9049,7 @@ function workTabs(){
       : [{key:"ideas",label:"All ideas"},{key:"roadmap",label:"Roadmap"},{key:"timeline",label:"Timeline"}];
     // the product space also gets the students' inbox (student-ideas.js)
     if(typeof sidIsTarget === "function" && sidIsTarget(currentDisc()) && sidCanSee()) _t.push({key:"students",label:sidTabLabel()});
+    if(_ct==="discovery") _t.push({key:"talks",label:"📇 User conversations"});   /* the same sheet as Marketing's, with its own rows and columns */
     return _t;
   }
   if(view==="pdt") return (pdtView==="ideation"||pdtView==="ideation-roadmap")
@@ -13822,7 +13823,7 @@ function spaceTabsFor(cs){
     case "horizon":   return window.HX ? HX.tabs : [];
     case "maverick":  return [];   /* who sees what is decided by the review_maverick / pay_maverick permissions */
     case "discovery": return S.concat([["ideas","All ideas"],["approval","✅ Idea approval"],["timeline","Timeline"]],
-      (typeof sidIsTarget==="function" && sidIsTarget(cs)) ? [["students", typeof sidTabLabel==="function" ? sidTabLabel() : "🎓 From students"]] : []);
+      (typeof sidIsTarget==="function" && sidIsTarget(cs)) ? [["students", typeof sidTabLabel==="function" ? sidTabLabel() : "🎓 From students"]] : [], [["talks","📇 User conversations"]]);
     case "process":   return S.concat([["ideas","All ideas"],["timeline","Timeline"],["team","👥 From team"]]);
     case "procdept":  return S.concat([["ideas","⚙️ Process improvements"],["timeline","Timeline"]]);
     case "scrum":     return S.concat([["epics","⚡ Epics"],["backlog","Backlog"],["board","Board"],["timeline","Timeline"],["history","📜 History"]]);
@@ -14269,7 +14270,7 @@ function mktMessagingPane(mk){
   }
   wrap.appendChild(block);
 }
-/* the 📇 User conversations tab: user-talks.js, rows in the user_talks table (supabase/stage27_user_talks.sql) */
+/* the 📇 User conversations tab (Marketing and Product Roadmap spaces, each with its own rows and columns): user-talks.js, rows in the user_talks table (supabase/stage27_user_talks.sql) */
 function mktTalksPane(mk){
   if(!window.UT){ $("content").textContent = "Couldn't load User conversations — refresh the page."; return; }
   UT.render($("content"), { id:mk.id, name:mk.name }, {
@@ -19483,6 +19484,7 @@ function renderContentDisc(){
   if(discView === "roadmap") return discRoadmapPane(cs);
   if(discView === "timeline") return discTimelinePane(cs);
   if(discView === "approval" && cs.type==="discovery") return ideaApprovalPane(cs);
+  if(discView === "talks" && cs.type==="discovery") return mktTalksPane(cs);
   if(discView === "students" && typeof sidIsTarget === "function" && sidIsTarget(cs) && sidCanSee()) return sidPane(cs);
   return discIdeasPane(cs);
 }
