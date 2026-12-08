@@ -1,6 +1,9 @@
 # Workshops: handover notes
 
-A **WORKSHOPS** section in the sidebar, under Spaces. A team runs a timed sticky-note brainstorm together on one board. The first template is the **Brand & Marketing Workshop**: a welcome, 6 rounds and a dot vote, 80 minutes in all.
+A **WORKSHOPS** section in the sidebar, under Spaces. A team runs a timed sticky-note brainstorm together on one board. Two templates:
+
+- **Brand & Marketing Workshop**: a welcome, 6 rounds and a dot vote, 80 minutes in all.
+- **How to increase revenue**: a welcome, then **Marketing** and **Product**, each with three boxes (What can be done · What's already done · What's in process), then **Top ideas to act on** (top 3 in marketing, top 3 in product). 45 minutes.
 
 This is **phase 1** of the spec (*Brand Workshop tab for DU Buddy spaces*, 6 Dec 2026): run a workshop.
 
@@ -9,6 +12,8 @@ This is **phase 1** of the spec (*Brand Workshop tab for DU Buddy spaces*, 6 Dec
 Run `supabase/stage26a_workshops.sql` in the Supabase SQL editor. It only adds things and is safe to run twice. Until it has run, the sidebar shows **＋ New workshop**, and starting one says "Workshops aren't set up in the database yet".
 
 Then run `supabase/stage26b_workshop_participants.sql` for **participants** (who's invited, invited-only workshops, the 🔔 invite). Until it has run, new workshops are open to the whole team and inviting people says so.
+
+`supabase/stage26d_revenue_workshop.sql` is optional: it only puts the revenue template in the database too. The app offers it either way.
 
 Then run `supabase/stage26c_workshop_reveal.sql` for **own cards / all cards** and **Change facilitator**. Until it has run, everyone sees all cards.
 
@@ -68,7 +73,7 @@ The spec says "the creator, or a **space** admin". Space roles live in the app's
 | Board, notes, timer, live sync, New workshop dialog | `workshop.js` (`window.WK`), drawn in a shadow root |
 | Sidebar section, routing, View all, boot | `index.html`: search for `workshopSidebar`, `workshopOpts`, `renderContentWorkshop`, `view==="workshop"` |
 | Database | `supabase/stage26c_workshop_reveal.sql`: `workshops.show_all`, the notes read rule, the new-facilitator check. `supabase/stage26b_workshop_participants.sql`: `workshops.audience`, `workshop_participants`, `workshop_invite()` (the 🔔, `ref` = `wk:<id>`, opened by `notifications.js`). `supabase/stage26a_workshops.sql`: `workshop_templates`, `workshops`, `workshop_sections`, `workshop_notes`, `workshop_votes`, `workshop_timer`, their rules, Realtime, and the Brand & Marketing template |
-| The template | In the SQL (row id `7b1c2a4e-…b001`, shared by every team) and as a fallback copy at the top of `workshop.js` (`BRAND`), used when the table can't be read. Keep the two in step. |
+| The templates | In the SQL (Brand: row id `7b1c2a4e-…b001` in stage26a; Revenue: `…b002` in stage26d; shared by every team) and as copies at the top of `workshop.js` (`BRAND`, `REVENUE`), used when the table can't be read or the row isn't there. Keep them in step. |
 
 Templates are copied into a workshop when it starts (`workshops.rounds` and `workshop_sections`), so editing a template never changes a past session.
 
