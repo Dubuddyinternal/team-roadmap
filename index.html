@@ -38,6 +38,7 @@
 <script src="maverick-space.js"></script>
 <!-- Workshops: timed sticky-note brainstorms under Spaces in the sidebar, live for the team — workshop.js -->
 <script src="workshop.js"></script>
+<script src="user-talks.js"></script>
 <!-- Monthly feedback (My Team tab + Administration) and the suggestion box to Sumit (monthly-feedback.js) -->
 <script src="monthly-feedback.js"></script>
 <script src="hr.js"></script><!-- HR files: My HR file + Administration → Employees (HR) -->
@@ -9039,7 +9040,7 @@ function workTabs(){
   if(view==="disc"){
     // Product Roadmap spaces: no stage board (an idea's stage is set from All ideas); Timeline is a Gantt
     const _ct = (currentDisc() || {}).type;
-    if(_ct==="marketing") return [{key:"agreement",label:"🤝 Our agreement"},{key:"messaging",label:"💬 Our messaging"},{key:"timeline",label:"Timeline"}];
+    if(_ct==="marketing") return [{key:"agreement",label:"🤝 Our agreement"},{key:"messaging",label:"💬 Our messaging"},{key:"talks",label:"📇 User conversations"},{key:"timeline",label:"Timeline"}];
     if(_ct==="procdept") return procHasAccess(currentDisc()) || canViewSpace(csRef(currentDisc()))
       ? [{key:"ideas",label:"⚙️ Process improvements"},{key:"timeline",label:"Timeline"}] : [{key:"ideas",label:"🔒 Request access"}];
     if(_ct==="process") return [{key:"ideas",label:"All ideas"},{key:"timeline",label:"Timeline"},{key:"team",label:"👥 From team"}];
@@ -13807,7 +13808,7 @@ function mktTimelineMap(mk){
    ================================================================ */
 /* who can see each tab of a space: cs.tabAccess = { <tab key>: [email] } — a missing key means everyone who can
    see the space. Team Owners/Admins, its 👑 heads and its space admins always see them all. */
-const MKT_TABS = [["summary","📊 Summary"],["agreement","🤝 Our agreement"],["messaging","💬 Our messaging"],["timeline","🗓 Timeline"]];
+const MKT_TABS = [["summary","📊 Summary"],["agreement","🤝 Our agreement"],["messaging","💬 Our messaging"],["talks","📇 User conversations"],["timeline","🗓 Timeline"]];
 const TAB_NOSUM = ["social","campaign","watch","horizon","maverick"];   /* these have no Summary pane: their tabs are all their own */
 /* a space's tabs, in the order they show, for 👁 Tab access */
 function spaceTabsFor(cs){
@@ -14267,6 +14268,17 @@ function mktMessagingPane(mk){
     const ro = el("div", "hint", "View only — Marketing's heads and editors can change this."); ro.style.marginTop = "10px"; block.appendChild(ro);
   }
   wrap.appendChild(block);
+}
+/* the 📇 User conversations tab: user-talks.js, rows in the user_talks table (supabase/stage27_user_talks.sql) */
+function mktTalksPane(mk){
+  if(!window.UT){ $("content").textContent = "Couldn't load User conversations — refresh the page."; return; }
+  UT.render($("content"), { id:mk.id, name:mk.name }, {
+    supa: SUPA, team: TEAM, toast: toast,
+    me: ()=>{ const u = currentUser(); return u ? { id:u.id, name:userDisplayName(u) } : null; },
+    people: ()=> USERS.map(u=> ({ id:u.id, name:userDisplayName(u) })),
+    canEdit: ()=> can("editor"),     /* the database lets anyone who can edit in the team change any row */
+    isAdmin: ()=> iAmTeamAdmin(),
+  });
 }
 /* 👥 who an agreement is on: a button showing the names; editors tick people from the team */
 function magPeopleBtn(cur, ro, onChange){
@@ -19453,7 +19465,7 @@ function renderContentDisc(){
   if(cs.type==="marketing"){
     tabFix(cs);
     if(!tabAllowed(cs, discView)) return;   /* tabGate says why */   /* only the Summary is open to you: it's shown instead */
-    return discView==="agreement" ? mktAgreementPane(cs) : discView==="messaging" ? mktMessagingPane(cs) : mktTimelinePane(cs);
+    return discView==="agreement" ? mktAgreementPane(cs) : discView==="messaging" ? mktMessagingPane(cs) : discView==="talks" ? mktTalksPane(cs) : mktTimelinePane(cs);
   }
   if(cs.type==="procdept"){
     if(!canViewSpace(csRef(cs))) return procRequestPane(cs);
