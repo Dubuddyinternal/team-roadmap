@@ -72,6 +72,24 @@ const BRAND = {
     {title:"Dot vote", minutes:5, note:"Each person gets 3 votes across all notes", sections:[]},
   ],
 };
+/* Second template: also a row in stage26d_revenue_workshop.sql (same id). */
+const REV_COLS = (area)=> [
+  {title:"What can be done", prompt:"New ideas in "+area+" that could bring in more revenue. One idea per note."},
+  {title:"What's already done", prompt:"What we've already done in "+area+" for revenue. Did it work?"},
+  {title:"What's in process", prompt:"What's being worked on in "+area+" right now. Who owns it?"}];
+const REVENUE = {
+  id: "7b1c2a4e-0d5f-4c1a-9a51-b4a7e0c0b002",
+  name: "How to increase revenue",
+  description: "Marketing and Product, each in three boxes: what can be done, what's already done, what's in process. Then the top ideas to act on.",
+  rounds: [
+    {title:"Welcome", minutes:5, note:"Facilitator explains how to play", sections:[]},
+    {title:"1 · Marketing", minutes:15, note:"What can we do in marketing to increase revenue?", sections: REV_COLS("marketing")},
+    {title:"2 · Product", minutes:15, note:"What can we do in the product to increase revenue?", sections: REV_COLS("the product")},
+    {title:"3 · Top ideas to act on", minutes:10, sections:[
+      {title:"Top 3 in marketing", prompt:"The best marketing ideas, each with an owner and a date.", highlight:true},
+      {title:"Top 3 in product", prompt:"The best product ideas, each with an owner and a date.", highlight:true}]},
+  ],
+};
 const HOW = "The facilitator starts the timer. Everyone writes silently, one idea per note. When the timer ends, each person shares their notes in under a minute.";
 const SIDEBAR_CAP = 5;
 const TYPING_TTL = 4500;     // a "typing" mark fades this long after the last keystroke we heard about
@@ -916,6 +934,7 @@ async function loadTemplates(){
     }).filter(t=> Array.isArray(t.rounds) && t.rounds.length);
   }
   if(!list.some(t=> t.id === BRAND.id)) list.unshift(BRAND);
+  if(!list.some(t=> t.id === REVENUE.id)) list.splice(1, 0, REVENUE);
   TEMPLATES = list;
   return list;
 }
