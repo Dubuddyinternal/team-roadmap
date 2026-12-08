@@ -13,8 +13,12 @@
    own columns are in user_talks.answers ({ <column id>: value }); which
    columns there are is saved with the space (opt.getCols / opt.saveCols).
 
+   Every column has ⋯: filter by it, and (for people who can edit in the
+   team) rename it, hide it, change its choices. Built-in columns' settings
+   are { <key>: { name, hidden, options } } (opt.getBase / opt.saveBase).
+
    UT.render(wrap, space, opt)  opt: { supa, team, me(), people(), canEdit(),
-       isAdmin(), toast(msg), getCols(), saveCols(cols) }
+       isAdmin(), toast(msg), getCols(), saveCols(cols), getBase(), saveBase(cfg) }
    ===================================================================== */
 (function(){
 "use strict";
@@ -40,7 +44,7 @@ const BY = { k:"talked_by", l:"Talked to by", kind:"person", w:130 };
 let OPT = {}, SPACE = null, WRAP = null;
 let ROWS = [], STATE = "idle", ERR = "", CH = null, CH_KEY = "", HAS_ANSWERS = true;
 let EDIT = null, PENDING = false;   // the cell being typed in; a reload waiting for it to finish
-const F = { q:"", who:"", channel:"", tag:"", by:"", open:false };
+const F = { q:"", open:false, cols:{} };   // cols: { <column key>: what to match }
 
 const esc = s=> String(s == null ? "" : s).replace(/[&<>"']/g, c=> ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" })[c]);
 const sb = ()=> OPT.supa || null;
@@ -69,9 +73,26 @@ function setupMsg(e){ return e === "SETUP" ? "Run supabase/stage27_user_talks.sq
 
 /* the team's own columns, saved with the space */
 function customCols(){ return ((OPT.getCols && OPT.getCols()) || []).filter(c=> c && c.id && c.name); }
+/* the built-in columns' settings: a new name, hidden, its own choices */
+function baseCfg(){ return (OPT.getBase && OPT.getBase()) || {}; }
+function listOf(k, def){ const c = baseCfg()[k]; return c && Array.isArray(c.options) && c.options.length ? c.options : def; }
+const whoList = ()=> listOf("who", WHO), chanList = ()=> listOf("channel", CHANNELS), tagList = ()=> listOf("tags", TAGS);
+const HAS_CHOICES = { who:WHO, channel:CHANNELS, tags:TAGS };   /* built-in columns whose choices the team can change */
 function columns(){
-  return BASE.concat(customCols().map(c=> ({ k:"a:" + c.id, id:c.id, l:c.name, kind:c.type || "text", opts:c.options || [], custom:true,
-    w: c.type === "long" ? 260 : c.type === "yesno" ? 100 : c.type === "number" || c.type === "date" ? 120 : 170 }))).concat([BY]);
+  const cfg = baseCfg();
+  const base = BASE.concat([BY]).map(b=>{
+    const c = cfg[b.k] || {};
+    return Object.assign({}, b, { l:(c.name || "").trim() || b.l, def:b.l, hidden:!!c.hidden && b.k !== "user_name",
+      opts: b.k === "who" ? whoList() : b.k === "channel" ? chanList() : b.k === "tags" ? tagList() : b.opts });
+  });
+  const by = base.pop();
+  return base.concat(customCols().map(c=> ({ k:"a:" + c.id, id:c.id, l:c.name, kind:c.type || "text", opts:c.options || [], custom:true, hidden:!!c.hidden,
+    w: c.type === "long" ? 260 : c.type === "yesno" ? 100 : c.type === "number" || c.type === "date" ? 120 : 170 }))).concat([by]);
+}
+const shownCols = ()=> columns().filter(c=> !c.hidden);
+function setHidden(col, hidden){
+  if(col.custom) OPT.saveCols(customCols().map(x=> x.id === col.id ? Object.assign({}, x, { hidden }) : x));
+  else { const cfg = JSON.parse(JSON.stringify(baseCfg())); cfg[col.k] = Object.assign({}, cfg[col.k], { hidden }); OPT.saveBase(cfg); }
 }
 function getVal(r, col){
   if(col.custom) return (r.answers || {})[col.id];
@@ -131,6 +152,17 @@ function css(){
 .ut-pop input,.ut-pop select{font:inherit;font-size:13.5px;font-weight:400;color:var(--ink);border:1px solid var(--line-strong);border-radius:7px;padding:6px 8px;background:var(--card)}
 .ut-pop .row{display:flex;gap:6px;align-items:center;margin-top:4px}
 .ut-pop .row .sp{flex:1}
+.ut-mi{display:block;width:100%;text-align:left;border:0;background:transparent;font:inherit;font-size:13.5px;padding:7px 8px;border-radius:7px;cursor:pointer;color:var(--ink)}
+.ut-mi:hover{background:var(--paper)}
+.ut-note{font-size:12px;color:var(--muted);margin:6px 0 4px;line-height:1.4}
+.ut-hrow{display:flex;align-items:center;gap:8px;padding:4px 0}
+.ut-hrow span{flex:1}
+.ut-hrow .btn{padding:3px 10px;font-size:12.5px}
+.ut-fchips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 10px}
+.ut-fchip{display:inline-flex;align-items:center;gap:4px;border-radius:999px;background:#fff1e8;border:1px solid var(--accent,#e8622c);font-size:12.5px;padding:3px 4px 3px 10px}
+.ut-fchip button{border:0;background:transparent;cursor:pointer;font-size:14px;line-height:1;color:var(--muted);padding:0 4px}
+.ut-fclear{border:0;background:transparent;cursor:pointer;font:inherit;font-size:12.5px;color:var(--muted);text-decoration:underline}
+.ut-t th.filt{box-shadow:inset 0 -2px 0 var(--accent,#e8622c)}
 .ut-pop .chips,.ut-dlg .chips{display:flex;flex-wrap:wrap;gap:6px}
 .ut-chip{border:1px solid var(--line-strong);background:var(--card);border-radius:999px;padding:4px 10px;font:inherit;font-size:12.5px;font-weight:400;cursor:pointer;color:var(--ink)}
 .ut-chip.on{background:var(--accent,#e8622c);border-color:var(--accent,#e8622c);color:#fff}
@@ -202,10 +234,7 @@ async function saveVal(r, col, v){
 function filtered(){
   const q = F.q.trim().toLowerCase();
   return ROWS.filter(r=>{
-    if(F.who && r.who !== F.who) return false;
-    if(F.channel && r.channel !== F.channel) return false;
-    if(F.tag && !(r.tags || []).includes(F.tag)) return false;
-    if(F.by && r.talked_by !== F.by) return false;
+    for(const k in F.cols){ const c = colOf(k); if(c && !matches(r, c, F.cols[k])) return false; }
     if(F.open && !(r.follow_up && !r.follow_done)) return false;
     if(q){
       const ans = Object.values(r.answers || {}).join(" ");
@@ -215,7 +244,24 @@ function filtered(){
     return true;
   });
 }
-function opts(list, cur, all){ return '<option value="">' + esc(all) + '</option>' + list.map(x=> '<option value="' + esc(x[0]) + '"' + (x[0] === cur ? " selected" : "") + '>' + esc(x[1]) + '</option>').join(""); }
+/* does a row pass one column's filter? */
+function matches(r, c, f){
+  const v = c.kind === "follow" ? r.follow_up : getVal(r, c);
+  switch(c.kind){
+    case "date":   return (!f.from || (v && v >= f.from)) && (!f.to || (v && v <= f.to));
+    case "tags":   return (v || []).includes(f);
+    case "choice": case "person": return v === f;
+    case "yesno":  return f === "yes" ? v === true : v !== true;
+    default:       return String(v == null ? "" : v).toLowerCase().indexOf(String(f).toLowerCase()) >= 0;
+  }
+}
+function filterLabel(c, f){
+  if(c.kind === "date") return (f.from ? "from " + fmtDate(f.from) : "") + (f.from && f.to ? " " : "") + (f.to ? "to " + fmtDate(f.to) : "");
+  if(c.kind === "person") return person(f);
+  if(c.kind === "yesno") return f === "yes" ? "Yes" : "No";
+  if(c.kind === "choice" || c.kind === "tags") return f;
+  return "contains “" + f + "”";
+}
 
 function cellHtml(r, col){
   const v = getVal(r, col), ed = col.kind !== "person" && canChange(r);
@@ -243,11 +289,11 @@ function draw(){
   }
   if(STATE === "error"){ root.innerHTML = head + '<div class="ut-setup">Couldn\'t load conversations: ' + esc(ERR) + '</div>'; return; }
 
-  const cols = columns(), rows = filtered();
+  for(const k in F.cols) if(!colOf(k)) delete F.cols[k];   /* a filter on a column that was deleted */
+  const cols = shownCols(), rows = filtered(), hidden = columns().filter(c=> c.hidden), nf = Object.keys(F.cols).length;
   const weekAgo = new Date(Date.now() - 6 * 864e5).toISOString().slice(0, 10);
   const thisWeek = ROWS.filter(r=> r.talked_on >= weekAgo).length;
   const openFu = ROWS.filter(r=> r.follow_up && !r.follow_done).length;
-  const people = Array.from(new Set(ROWS.map(r=> r.talked_by).filter(Boolean))).map(id=> [id, person(id)]).sort((a, b)=> a[1].localeCompare(b[1]));
 
   let h = head
     + (!HAS_ANSWERS && customCols().length ? '<div class="ut-setup" style="margin-bottom:10px">Answers in the team\'s own columns can\'t be saved yet: run <code>supabase/stage27b_user_talks_columns.sql</code> once in Supabase.</div>' : '')
@@ -255,21 +301,20 @@ function draw(){
     + '<button class="tool sm pri" data-new>＋ New row</button>'
     + (canCols() ? '<button class="tool sm" data-addcol title="Add your own question as a column">＋ Column</button>' : '')
     + '<input type="search" data-f="q" placeholder="Search everything…" value="' + esc(F.q) + '">'
-    + '<select data-f="who">' + opts(WHO.map(x=> [x, x]), F.who, "Everyone") + '</select>'
-    + '<select data-f="channel">' + opts(CHANNELS.map(x=> [x, x]), F.channel, "All channels") + '</select>'
-    + '<select data-f="tag">' + opts(TAGS.map(x=> [x, x]), F.tag, "All tags") + '</select>'
-    + '<select data-f="by">' + opts(people, F.by, "Anyone in the team") + '</select>'
+    + '<button class="tool sm" data-filter>⏷ Filter' + (nf ? " (" + nf + ")" : "") + '</button>'
+    + (hidden.length ? '<button class="tool sm" data-hidden title="Columns hidden from the sheet: show them again">👁 Hidden columns (' + hidden.length + ')</button>' : '')
     + '<label><input type="checkbox" data-f="open"' + (F.open ? " checked" : "") + '> Open follow-ups</label>'
     + '<button class="tool sm" data-csv title="The rows below, as a spreadsheet">⬇ CSV</button>'
     + '</div>'
     + '<div class="ut-stats"><span><b>' + ROWS.length + '</b> conversations</span><span><b>' + thisWeek + '</b> in the last 7 days</span><span><b>' + openFu + '</b> follow-ups open</span>'
-    + (rows.length !== ROWS.length ? '<span>showing <b>' + rows.length + '</b></span>' : '') + '</div>';
+    + (rows.length !== ROWS.length ? '<span>showing <b>' + rows.length + '</b></span>' : '') + '</div>'
+    + (nf ? '<div class="ut-fchips">' + Object.keys(F.cols).map(k=>{ const c = colOf(k); return c ? '<span class="ut-fchip" data-fk="' + esc(k) + '"><b>' + esc(c.l) + ':</b> ' + esc(filterLabel(c, F.cols[k])) + ' <button data-unf title="Remove this filter">×</button></span>' : ''; }).join("") + '<button class="ut-fclear" data-unfall>Clear all</button></div>' : '');
 
   const widths = [44].concat(cols.map(c=> c.w)).concat(canCols() ? [120] : []);
   h += '<div class="ut-tw"><table class="ut-t" style="width:' + widths.reduce((a, b)=> a + b, 0) + 'px"><colgroup>' + widths.map(w=> '<col style="width:' + w + 'px">').join("") + '</colgroup><thead><tr><th class="num">#</th>';
   cols.forEach(c=>{
-    h += '<th class="' + (c.custom ? "cust" : "") + (c.sticky ? " stk" : "") + '" data-col="' + esc(c.k) + '"><div class="h"><span title="' + esc(c.l) + '">' + esc(c.l) + '</span>'
-      + (c.custom && canCols() ? '<button data-colmenu title="Rename, change or delete this column">⋯</button>' : '') + '</div></th>';
+    h += '<th class="' + (c.custom ? "cust" : "") + (c.sticky ? " stk" : "") + (F.cols[c.k] != null ? " filt" : "") + '" data-col="' + esc(c.k) + '"><div class="h"><span title="' + esc(c.l) + '">' + (F.cols[c.k] != null ? "⏷ " : "") + esc(c.l) + '</span>'
+      + '<button data-colmenu title="' + (canCols() ? "Filter, rename, hide or change this column" : "Filter by this column") + '">⋯</button></div></th>';
   });
   if(canCols()) h += '<th class="add"><button data-addcol title="Add your own question as a column">＋ Column</button></th>';
   h += '</tr></thead><tbody>';
@@ -305,7 +350,11 @@ function wire(root){
     if(k === "q") el.oninput = set; else el.onchange = set;
   });
   root.querySelectorAll("[data-addcol]").forEach(b=>{ b.onclick = ()=> colPop(b, null); });
-  root.querySelectorAll("[data-colmenu]").forEach(b=>{ b.onclick = e=>{ e.stopPropagation(); const c = customCols().find(x=> "a:" + x.id === b.closest("th").dataset.col); if(c) colPop(b, c); }; });
+  root.querySelectorAll("[data-colmenu]").forEach(b=>{ b.onclick = e=>{ e.stopPropagation(); const c = colOf(b.closest("th").dataset.col); if(c) colMenu(b, c); }; });
+  const fb = root.querySelector("[data-filter]"); if(fb) fb.onclick = ()=> filterPop(fb, null);
+  const hb = root.querySelector("[data-hidden]"); if(hb) hb.onclick = ()=> hiddenPop(hb);
+  root.querySelectorAll("[data-unf]").forEach(b=>{ b.onclick = ()=>{ delete F.cols[b.closest("[data-fk]").dataset.fk]; draw(); }; });
+  const ca = root.querySelector("[data-unfall]"); if(ca) ca.onclick = ()=>{ F.cols = {}; draw(); };
   root.querySelectorAll("[data-open]").forEach(b=>{ b.onclick = ()=>{ const r = rowOf(b); if(r) openForm(r); }; });
   root.querySelectorAll("[data-delrow]").forEach(b=>{ b.onclick = ()=>{ const r = rowOf(b); if(r) deleteRow(r); }; });
   root.querySelectorAll("[data-done]").forEach(cb=>{
@@ -377,7 +426,7 @@ async function finishEdit(save, nextTd){
 async function newRow(){
   const m = me(); if(!m){ toast("Sign in first."); return; }
   if(EDIT) await finishEdit(true);
-  const row = { id:uuid(), team_slug:OPT.team, space_id:SPACE.id, talked_on:today(), user_name:"", contact:"", who:"Student", exam:"", channel:"Call", said:"", tags:[], follow_up:"", follow_done:false, talked_by:m.id };
+  const row = { id:uuid(), team_slug:OPT.team, space_id:SPACE.id, talked_on:today(), user_name:"", contact:"", who:whoList()[0] || "", exam:"", channel:chanList()[0] || "", said:"", tags:[], follow_up:"", follow_done:false, talked_by:m.id };
   const res = await sb().from("user_talks").insert(row);
   if(res.error){
     const e = dbErr(res.error);
@@ -386,7 +435,7 @@ async function newRow(){
   }
   row.created_at = new Date().toISOString(); row.answers = {};
   ROWS.unshift(row);
-  Object.assign(F, { q:"", who:"", channel:"", tag:"", by:"", open:false });
+  Object.assign(F, { q:"", open:false, cols:{} });
   draw();
   const sc = WRAP.querySelector(".ut-tw"); if(sc){ sc.scrollTop = 0; sc.scrollLeft = 0; }
   const td = WRAP.querySelector('tr[data-id="' + row.id + '"] td[data-col="user_name"]');
@@ -415,11 +464,11 @@ function popAt(anchor, el){
 }
 function tagPop(td, r){
   const el = document.createElement("div");
-  el.innerHTML = '<h4>Tags</h4><div class="chips">' + TAGS.map(t=> '<button type="button" class="ut-chip' + ((r.tags || []).includes(t) ? " on" : "") + '" data-t="' + esc(t) + '">' + esc(t) + '</button>').join("") + '</div>';
+  el.innerHTML = '<h4>Tags</h4><div class="chips">' + tagList().map(t=> '<button type="button" class="ut-chip' + ((r.tags || []).includes(t) ? " on" : "") + '" data-t="' + esc(t) + '">' + esc(t) + '</button>').join("") + '</div>';
   const before = (r.tags || []).slice();
   let now = before.slice();
   el.querySelectorAll("[data-t]").forEach(b=>{ b.onclick = ()=>{ const t = b.dataset.t; now = now.includes(t) ? now.filter(x=> x !== t) : now.concat([t]); b.classList.toggle("on"); }; });
-  el._onClose = async ()=>{ if(now.slice().sort().join("|") !== before.slice().sort().join("|")){ await saveVal(r, { k:"tags" }, TAGS.filter(t=> now.includes(t))); draw(); } };
+  el._onClose = async ()=>{ if(now.slice().sort().join("|") !== before.slice().sort().join("|")){ await saveVal(r, { k:"tags" }, tagList().filter(t=> now.includes(t)).concat(now.filter(t=> tagList().indexOf(t) < 0))); draw(); } };
   popAt(td, el);
 }
 /* ＋ Column, or ⋯ on a column of the team's own: name, type, choices */
@@ -457,11 +506,104 @@ function colPop(anchor, c){
   };
 }
 
+/* ⋯ on a column's header */
+function colMenu(anchor, c){
+  const el = document.createElement("div");
+  const items = [["filter", "⏷ Filter by this column"]];
+  if(canCols()){
+    items.push(["edit", c.custom ? "✏️ Rename or change" : HAS_CHOICES[c.k] ? "✏️ Rename or change choices" : "✏️ Rename"]);
+    if(c.k !== "user_name") items.push(["hide", "🙈 Hide column"]);
+  }
+  el.innerHTML = '<h4>' + esc(c.l) + '</h4>' + items.map(i=> '<button class="ut-mi" data-a="' + i[0] + '">' + i[1] + '</button>').join("")
+    + (canCols() ? "" : '<div class="ut-note">Only people who can edit in the team rename or hide columns.</div>');
+  const close = popAt(anchor, el);
+  el.querySelectorAll("[data-a]").forEach(b=>{ b.onclick = ()=>{
+    const a = b.dataset.a; close();
+    if(a === "filter") filterPop(anchor, c.k);
+    else if(a === "edit") c.custom ? colPop(anchor, customCols().find(x=> x.id === c.id)) : basePop(anchor, c);
+    else if(a === "hide"){ delete F.cols[c.k]; setHidden(c, true); draw(); toast("Hidden — 👁 Hidden columns shows it again"); }
+  }; });
+}
+/* rename a built-in column, change its choices */
+function basePop(anchor, c){
+  const def = HAS_CHOICES[c.k];
+  const el = document.createElement("div");
+  el.innerHTML = '<h4>Column</h4>'
+    + '<label>Name<input data-n maxlength="60" value="' + esc(c.l) + '" placeholder="' + esc(c.def) + '"></label>'
+    + (def ? '<label>Choices <span style="font-weight:400">separated by commas</span><input data-o value="' + esc(c.opts.join(", ")) + '"></label>' : '')
+    + '<div class="ut-note">Built in as “' + esc(c.def) + '”' + (def ? " with " + esc(def.join(", ")) : "") + '.</div>'
+    + '<div class="row"><button class="btn" data-reset>Reset</button><span class="sp"></span><button class="btn save" data-ok>Save</button></div>';
+  const close = popAt(anchor, el);
+  setTimeout(()=> el.querySelector("[data-n]").focus(), 0);
+  const put = patch=>{
+    const cfg = JSON.parse(JSON.stringify(baseCfg()));
+    cfg[c.k] = Object.assign({}, cfg[c.k], patch);
+    OPT.saveBase(cfg); close(); draw();
+  };
+  const save = ()=>{
+    const name = el.querySelector("[data-n]").value.trim();
+    const patch = { name: name && name !== c.def ? name : "" };
+    if(def){
+      const o = el.querySelector("[data-o]").value.split(",").map(x=> x.trim()).filter(Boolean).slice(0, 40);
+      if(!o.length){ el.querySelector("[data-o]").focus(); toast("Add at least one choice"); return; }
+      patch.options = o.join("|") === def.join("|") ? null : o;
+    }
+    put(patch);
+  };
+  el.querySelector("[data-ok]").onclick = save;
+  el.querySelector("[data-n]").onkeydown = e=>{ if(e.key === "Enter"){ e.preventDefault(); save(); } };
+  el.querySelector("[data-reset]").onclick = ()=> put({ name:"", options:null });
+}
+/* ⏷ Filter: pick a column and what to match */
+function filterPop(anchor, key){
+  const cols = shownCols();
+  const el = document.createElement("div");
+  el.innerHTML = '<h4>Filter</h4><label>Column<select data-c>' + cols.map(c=> '<option value="' + esc(c.k) + '"' + (c.k === key ? " selected" : "") + '>' + esc(c.l) + '</option>').join("") + '</select></label><div data-v></div>'
+    + '<label class="ut-chk" style="flex-direction:row"><input type="checkbox" data-open' + (F.open ? " checked" : "") + '> Only open follow-ups</label>'
+    + '<div class="row">' + (Object.keys(F.cols).length || F.open ? '<button class="btn" data-clear>Clear all</button>' : '') + '<span class="sp"></span><button class="btn save" data-ok>Apply</button></div>';
+  const cs = el.querySelector("[data-c]"), vb = el.querySelector("[data-v]");
+  const values = c=>{
+    if(c.kind === "person") return Array.from(new Set(ROWS.map(r=> r.talked_by).filter(Boolean))).map(id=> [id, person(id)]);
+    const seen = new Set(c.opts || []);
+    ROWS.forEach(r=>{ const v = getVal(r, c); (Array.isArray(v) ? v : [v]).forEach(x=>{ if(x != null && x !== "") seen.add(String(x)); }); });
+    return Array.from(seen).map(x=> [x, x]);
+  };
+  const paint = ()=>{
+    const c = colOf(cs.value), cur = F.cols[c.k];
+    if(c.kind === "date") vb.innerHTML = '<div class="row" style="margin:0 0 8px"><label style="margin:0;flex:1">From<input type="date" data-from value="' + esc(cur && cur.from || "") + '"></label><label style="margin:0;flex:1">To<input type="date" data-to value="' + esc(cur && cur.to || "") + '"></label></div>';
+    else if(c.kind === "yesno") vb.innerHTML = '<label>Is<select data-val><option value="">Any</option><option value="yes"' + (cur === "yes" ? " selected" : "") + '>Yes</option><option value="no"' + (cur === "no" ? " selected" : "") + '>No</option></select></label>';
+    else if(c.kind === "choice" || c.kind === "tags" || c.kind === "person") vb.innerHTML = '<label>Is<select data-val><option value="">Any</option>' + values(c).map(x=> '<option value="' + esc(x[0]) + '"' + (cur === x[0] ? " selected" : "") + '>' + esc(x[1]) + '</option>').join("") + '</select></label>';
+    else vb.innerHTML = '<label>Contains<input data-val value="' + esc(cur || "") + '" placeholder="Type a word…"></label>';
+    const v = vb.querySelector("input[data-val]"); if(v) v.onkeydown = e=>{ if(e.key === "Enter"){ e.preventDefault(); apply(); } };
+  };
+  cs.onchange = paint;
+  const close = popAt(anchor, el);
+  paint();
+  const apply = ()=>{
+    const c = colOf(cs.value);
+    if(c.kind === "date"){ const f = { from:el.querySelector("[data-from]").value, to:el.querySelector("[data-to]").value }; if(f.from || f.to) F.cols[c.k] = f; else delete F.cols[c.k]; }
+    else { const v = (el.querySelector("[data-val]").value || "").trim(); if(v) F.cols[c.k] = v; else delete F.cols[c.k]; }
+    F.open = el.querySelector("[data-open]").checked;
+    close(); draw();
+  };
+  el.querySelector("[data-ok]").onclick = apply;
+  const cl = el.querySelector("[data-clear]"); if(cl) cl.onclick = ()=>{ F.cols = {}; F.open = false; close(); draw(); };
+}
+/* 👁 the hidden columns: show one again */
+function hiddenPop(anchor){
+  const hid = columns().filter(c=> c.hidden);
+  const el = document.createElement("div");
+  el.innerHTML = '<h4>Hidden columns</h4>' + hid.map(c=> '<div class="ut-hrow"><span>' + esc(c.l) + '</span>' + (canCols() ? '<button class="btn" data-show="' + esc(c.k) + '">Show</button>' : '') + '</div>').join("")
+    + '<div class="ut-note">Hidden columns keep their data' + (canCols() ? "." : ". Only people who can edit in the team show them again.") + '</div>';
+  const close = popAt(anchor, el);
+  el.querySelectorAll("[data-show]").forEach(b=>{ b.onclick = ()=>{ setHidden(colOf(b.dataset.show), false); close(); draw(); }; });
+}
+
 /* ---------------------------------------------------------------- the whole row as a form */
 function openForm(r){
   const isNew = !r, ro = !isNew && !canChange(r);
   const d = r ? Object.assign({}, r, { tags:(r.tags || []).slice(), answers:Object.assign({}, r.answers || {}) })
-              : { talked_on:today(), user_name:"", contact:"", who:"Student", exam:"", channel:"Call", said:"", tags:[], follow_up:"", follow_done:false, answers:{} };
+              : { talked_on:today(), user_name:"", contact:"", who:whoList()[0] || "", exam:"", channel:chanList()[0] || "", said:"", tags:[], follow_up:"", follow_done:false, answers:{} };
   const ov = document.createElement("div"); ov.className = "ut-ov"; ov.setAttribute("data-plain", "");
   const dis = ro ? " disabled" : "";
   const sel = (list, cur)=> '<option value=""></option>' + list.concat(list.indexOf(cur) < 0 && cur ? [cur] : []).map(x=> '<option' + (x === cur ? " selected" : "") + '>' + esc(x) + '</option>').join("");
@@ -476,15 +618,15 @@ function openForm(r){
   ov.innerHTML = '<div class="ut-dlg" role="dialog" aria-modal="true">'
     + '<h3>' + (isNew ? "Log a conversation" : "Conversation") + '</h3>'
     + '<div class="ut-grid">'
-    + '<label>User\'s name<input data-k="user_name" maxlength="120" value="' + esc(d.user_name) + '"' + dis + '></label>'
-    + '<label>Phone / email / Instagram<input data-k="contact" maxlength="160" value="' + esc(d.contact) + '"' + dis + '></label>'
-    + '<label>Who<select data-k="who"' + dis + '>' + sel(WHO, d.who) + '</select></label>'
-    + '<label>Exam / class<input data-k="exam" maxlength="80" placeholder="e.g. CUET 2026, Class 12" value="' + esc(d.exam) + '"' + dis + '></label>'
-    + '<label>Channel<select data-k="channel"' + dis + '>' + sel(CHANNELS, d.channel) + '</select></label>'
+    + '<label>' + esc(colOf("user_name").l) + '<input data-k="user_name" maxlength="120" value="' + esc(d.user_name) + '"' + dis + '></label>'
+    + '<label>' + esc(colOf("contact").l) + '<input data-k="contact" maxlength="160" value="' + esc(d.contact) + '"' + dis + '></label>'
+    + '<label>' + esc(colOf("who").l) + '<select data-k="who"' + dis + '>' + sel(whoList(), d.who) + '</select></label>'
+    + '<label>' + esc(colOf("exam").l) + '<input data-k="exam" maxlength="80" placeholder="e.g. CUET 2026, Class 12" value="' + esc(d.exam) + '"' + dis + '></label>'
+    + '<label>' + esc(colOf("channel").l) + '<select data-k="channel"' + dis + '>' + sel(chanList(), d.channel) + '</select></label>'
     + '<label>Date<input type="date" data-k="talked_on" value="' + esc(d.talked_on) + '"' + dis + '></label>'
-    + '<label class="full">What they said<textarea data-k="said" maxlength="5000"' + dis + '>' + esc(d.said) + '</textarea></label>'
-    + '<div class="full"><label style="margin-bottom:6px">Tags</label><div class="chips">' + TAGS.map(t=> '<button type="button" class="ut-chip' + (d.tags.includes(t) ? " on" : "") + '" data-tag="' + esc(t) + '"' + dis + '>' + esc(t) + '</button>').join("") + '</div></div>'
-    + '<label class="full">Follow-up<input data-k="follow_up" maxlength="1000" placeholder="What we need to do next (optional)" value="' + esc(d.follow_up) + '"' + dis + '></label>'
+    + '<label class="full">' + esc(colOf("said").l) + '<textarea data-k="said" maxlength="5000"' + dis + '>' + esc(d.said) + '</textarea></label>'
+    + '<div class="full"><label style="margin-bottom:6px">Tags</label><div class="chips">' + tagList().concat(d.tags.filter(t=> tagList().indexOf(t) < 0)).map(t=> '<button type="button" class="ut-chip' + (d.tags.includes(t) ? " on" : "") + '" data-tag="' + esc(t) + '"' + dis + '>' + esc(t) + '</button>').join("") + '</div></div>'
+    + '<label class="full">' + esc(colOf("follow_up").l) + '<input data-k="follow_up" maxlength="1000" placeholder="What we need to do next (optional)" value="' + esc(d.follow_up) + '"' + dis + '></label>'
     + '<label class="full ut-chk"><input type="checkbox" data-k="follow_done"' + (d.follow_done ? " checked" : "") + dis + '> Follow-up done</label>'
     + (custom.length ? '<div class="sec">The team\'s own questions</div>' + custom.map(cf).join("") : '')
     + '</div>'
@@ -520,7 +662,7 @@ function openForm(r){
     });
     if(!d.user_name){ ov.querySelector('[data-k="user_name"]').focus(); toast("Add the user's name"); return; }
     if(!d.talked_on) d.talked_on = today();
-    const row = { talked_on:d.talked_on, user_name:d.user_name, contact:d.contact, who:d.who || "Other", exam:d.exam, channel:d.channel || "Other", said:d.said, tags:d.tags, follow_up:d.follow_up, follow_done:!!(d.follow_up && d.follow_done) };
+    const row = { talked_on:d.talked_on, user_name:d.user_name, contact:d.contact, who:d.who || "", exam:d.exam, channel:d.channel || "", said:d.said, tags:d.tags, follow_up:d.follow_up, follow_done:!!(d.follow_up && d.follow_done) };
     if(custom.length && HAS_ANSWERS) row.answers = d.answers;
     save.disabled = true; save.textContent = "Saving…";
     let res;
@@ -550,7 +692,7 @@ function uuid(){
 
 /* ---------------------------------------------------------------- CSV */
 function downloadCsv(){
-  const rows = filtered(), cols = columns();
+  const rows = filtered(), cols = shownCols();
   const q = v=> '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"';
   const lines = [cols.map(c=> c.l).concat(["Follow-up done"]).map(q).join(",")];
   rows.forEach(r=> lines.push(cols.map(c=>{
@@ -573,7 +715,7 @@ window.UT = {
     const changed = !SPACE || SPACE.id !== space.id || OPT.team !== (opt && opt.team);
     const fresh = !wrap.querySelector(".ut-root");   /* the tab was just opened (the app empties the pane each time) */
     OPT = Object.assign({}, OPT, opt || {}); SPACE = space; WRAP = wrap;
-    if(changed){ ROWS = []; STATE = "idle"; Object.assign(F, { q:"", who:"", channel:"", tag:"", by:"", open:false }); }
+    if(changed){ ROWS = []; STATE = "idle"; Object.assign(F, { q:"", open:false, cols:{} }); }
     if(EDIT && fresh){ finishEdit(true); return; }   /* the app redrew the page under a cell being typed in: save what was typed, then draw */
     draw();
     if(changed || fresh || STATE !== "ready") load().then(()=>{ if(SPACE && SPACE.id === space.id && !EDIT) draw(); });
