@@ -3024,6 +3024,24 @@ body.rm-chart #pane-work > .controls{display:none}
 .mag-eh{background:var(--paper);font-family:var(--mono);font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
 .mag-er input,.mag-er select{width:100%;padding:6px 8px;border:1px solid var(--line-strong);border-radius:7px;font:inherit;font-size:13px;background:var(--card);min-width:0}
 .mag-btns{display:flex;gap:8px;align-items:center;margin-top:12px}
+/* 💬 Our messaging (Marketing): who we are, and our lines against each competitor */
+.msg-sec{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:14px 16px;margin-bottom:14px}
+.msg-sec > h3{margin:0 0 2px;font-size:16px}
+.msg-sec > .hint{margin:0 0 10px}
+.msg-rivals{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.msg-rival{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--paper)}
+.msg-rhead{display:flex;gap:6px;align-items:center;margin-bottom:6px}
+.msg-rhead b{font-size:15px}
+.msg-rhead input{flex:1;font:inherit;font-weight:700;font-size:15px;border:1px solid var(--line-strong);border-radius:7px;padding:6px 8px;background:var(--card);min-width:0}
+.msg-lines{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.msg-line{display:flex;gap:6px;align-items:flex-start}
+.msg-line > span{flex:1;font-size:14.5px;line-height:1.45;padding:6px 10px;border-left:3px solid var(--accent,#e8622c);background:var(--card);border-radius:0 7px 7px 0;white-space:pre-wrap}
+.msg-rival .msg-line > span{background:var(--card)}
+.msg-line textarea{flex:1;font:inherit;font-size:14px;border:1px solid var(--line-strong);border-radius:7px;padding:6px 8px;resize:vertical;min-height:34px;background:var(--card)}
+.msg-line .msg-cp{border:0;background:transparent;cursor:pointer;opacity:.45;font-size:13px;padding:6px 4px}
+.msg-line .msg-cp:hover{opacity:1}
+.msg-none{color:var(--muted);font-size:13.5px;font-style:italic;padding:4px 0}
+.msg-add{margin-top:8px}
 .mkt-line{display:flex;align-items:baseline;gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px}
 .mkt-line:last-child{border-bottom:0}
 .mkt-line span{color:var(--muted);font-size:12.5px;margin-left:auto;text-align:right}
@@ -9011,7 +9029,7 @@ function workTabs(){
   if(view==="disc"){
     // Product Roadmap spaces: no stage board (an idea's stage is set from All ideas); Timeline is a Gantt
     const _ct = (currentDisc() || {}).type;
-    if(_ct==="marketing") return [{key:"agreement",label:"🤝 Our agreement"},{key:"timeline",label:"Timeline"}];
+    if(_ct==="marketing") return [{key:"agreement",label:"🤝 Our agreement"},{key:"messaging",label:"💬 Our messaging"},{key:"timeline",label:"Timeline"}];
     if(_ct==="procdept") return procHasAccess(currentDisc()) || canViewSpace(csRef(currentDisc()))
       ? [{key:"ideas",label:"⚙️ Process improvements"},{key:"timeline",label:"Timeline"}] : [{key:"ideas",label:"🔒 Request access"}];
     if(_ct==="process") return [{key:"ideas",label:"All ideas"},{key:"timeline",label:"Timeline"},{key:"team",label:"👥 From team"}];
@@ -13779,7 +13797,7 @@ function mktTimelineMap(mk){
    ================================================================ */
 /* who can see each tab of a space: cs.tabAccess = { <tab key>: [email] } — a missing key means everyone who can
    see the space. Team Owners/Admins, its 👑 heads and its space admins always see them all. */
-const MKT_TABS = [["summary","📊 Summary"],["agreement","🤝 Our agreement"],["timeline","🗓 Timeline"]];
+const MKT_TABS = [["summary","📊 Summary"],["agreement","🤝 Our agreement"],["messaging","💬 Our messaging"],["timeline","🗓 Timeline"]];
 const TAB_NOSUM = ["social","campaign","watch","horizon","maverick"];   /* these have no Summary pane: their tabs are all their own */
 /* a space's tabs, in the order they show, for 👁 Tab access */
 function spaceTabsFor(cs){
@@ -14097,6 +14115,96 @@ function mktAgreementPane(mk){
   } else {
     const ro = document.createElement("div"); ro.className = "hint"; ro.style.marginTop = "10px"; ro.textContent = "View only — Marketing's heads and editors can change these.";
     block.appendChild(ro);
+  }
+  wrap.appendChild(block);
+}
+/* the 💬 Our messaging tab: what the team says about us, so everyone stays aligned.
+   mk.messaging = { who:[line], rivals:[{ id, name, lines:[line] }] } — saved with the space, like Our agreement.
+   Heads and editors change it; everyone else reads it and can copy a line. */
+function mktMessaging(mk){
+  if(!mk.messaging) mk.messaging = { who:["NTA-like interface","All PYQs in one place"],
+    rivals:[{ id:"rv-books", name:"Books", lines:[] }, { id:"rv-coaching", name:"Coaching", lines:[] }] };
+  mk.messaging.who = mk.messaging.who || []; mk.messaging.rivals = mk.messaging.rivals || [];
+  return mk.messaging;
+}
+function mktMessagingPane(mk){
+  const wrap = $("content"), M = mktMessaging(mk);
+  const D = JSON.parse(JSON.stringify(M));
+  const el = (t, c, txt)=>{ const e = document.createElement(t); if(c) e.className = c; if(txt!=null) e.textContent = txt; return e; };
+  const block = el("section", "module-block");
+  const head = el("div", "module-head"); head.appendChild(el("h2", "", "💬 Our messaging")); block.appendChild(head);
+  const intro = el("div", "hint", "What we say about ourselves, and our answer to each competitor — so everyone in the team uses the same lines in posts, calls and ads."
+    + (editMode ? "" : " Click 📋 to copy a line."));
+  intro.style.margin = "0 0 12px"; block.appendChild(intro);
+  const body = el("div"); block.appendChild(body);
+  const lines = (arr, empty)=>{
+    const ul = el("ul", "msg-lines");
+    if(!arr.length && !editMode) ul.appendChild(el("li", "msg-none", empty));
+    arr.forEach((ln, i)=>{
+      const li = el("li", "msg-line");
+      if(editMode){
+        const ta = el("textarea"); ta.rows = 1; ta.value = ln; ta.placeholder = "Write a line…"; ta.maxLength = 500;
+        ta.oninput = ()=>{ arr[i] = ta.value; };
+        const x = el("button", "rml-mini", "×"); x.title = "Remove this line"; x.style.opacity = "1";
+        x.onclick = ()=>{ arr.splice(i, 1); draw(); };
+        li.append(ta, x);
+      } else {
+        const cp = el("button", "msg-cp", "📋"); cp.title = "Copy this line";
+        cp.onclick = ()=>{ (navigator.clipboard ? navigator.clipboard.writeText(ln) : Promise.reject()).then(()=> toast("Copied"), ()=> toast("Couldn't copy")); };
+        li.append(el("span", "", ln), cp);
+      }
+      ul.appendChild(li);
+    });
+    return ul;
+  };
+  const addBtn = (label, fn)=>{ const b = el("button", "tool sm msg-add", label); b.onclick = fn; return b; };
+  const focusLast = sel=>{ const go = ()=>{ const all = body.querySelectorAll(sel); if(all.length) all[all.length - 1].focus(); }; go(); setTimeout(go, 0); };   /* now, and again once the click has settled */
+  const draw = ()=>{
+    body.innerHTML = "";
+    /* 🙋 who we are */
+    const who = el("div", "msg-sec");
+    who.append(el("h3", "", "🙋 Who we are"), el("div", "hint", "One line each: what makes us us. e.g. NTA-like interface · All PYQs in one place"));
+    who.appendChild(lines(D.who, "No lines yet."));
+    if(editMode) who.appendChild(addBtn("＋ Add a line", ()=>{ D.who.push(""); draw(); focusLast(".msg-sec:first-child textarea"); }));
+    body.appendChild(who);
+    /* ⚔️ our competitors, each with our punch lines against them */
+    const rv = el("div", "msg-sec");
+    rv.append(el("h3", "", "⚔️ Our competitors"), el("div", "hint", "Books, coaching, other apps… and under each, our punch lines against them."));
+    const grid = el("div", "msg-rivals");
+    if(!D.rivals.length && !editMode) grid.appendChild(el("div", "msg-none", "No competitors yet."));
+    D.rivals.forEach((r, i)=>{
+      const card = el("div", "msg-rival"); card.dataset.rv = r.id;
+      const h = el("div", "msg-rhead");
+      if(editMode){
+        const nm = el("input"); nm.value = r.name; nm.placeholder = "Competitor, e.g. Books"; nm.maxLength = 80; nm.oninput = ()=>{ r.name = nm.value; };
+        const x = el("button", "rml-mini", "×"); x.title = "Remove this competitor"; x.style.opacity = "1";
+        x.onclick = ()=>{ if(r.lines.some(l=> l.trim()) && !confirm("Remove " + (r.name || "this competitor") + " and its lines?")) return; D.rivals.splice(i, 1); draw(); };
+        h.append(nm, x);
+      } else h.appendChild(el("b", "", "vs " + r.name));
+      card.appendChild(h);
+      card.appendChild(lines(r.lines, "No punch lines yet."));
+      if(editMode) card.appendChild(addBtn("＋ Add a punch line", ()=>{ r.lines.push(""); draw(); focusLast('.msg-rival[data-rv="' + r.id + '"] textarea'); }));
+      grid.appendChild(card);
+    });
+    rv.appendChild(grid);
+    if(editMode) rv.appendChild(addBtn("＋ Add a competitor", ()=>{ D.rivals.push({ id:"rv-" + Date.now().toString(36), name:"", lines:[] }); draw(); focusLast(".msg-rhead input"); }));
+    body.appendChild(rv);
+  };
+  draw();
+  if(editMode){
+    const bar = el("div", "mag-btns");
+    const undo = el("button", "btn", "Undo changes"); undo.onclick = ()=> renderAll();
+    const save = el("button", "btn save", "Save messaging");
+    save.onclick = ()=>{
+      const clean = a=> a.map(x=> String(x || "").trim()).filter(Boolean);
+      if(D.rivals.some(r=> !String(r.name || "").trim() && clean(r.lines).length)){ toast("Give every competitor a name"); return; }
+      M.who = clean(D.who);
+      M.rivals = D.rivals.filter(r=> String(r.name || "").trim()).map(r=> ({ id:r.id, name:String(r.name).trim(), lines:clean(r.lines) }));
+      pushAll(); renderAll(); toast("Messaging saved");
+    };
+    bar.append(el("span", ""), undo, save); bar.firstChild.style.flex = "1"; block.appendChild(bar);
+  } else {
+    const ro = el("div", "hint", "View only — Marketing's heads and editors can change this."); ro.style.marginTop = "10px"; block.appendChild(ro);
   }
   wrap.appendChild(block);
 }
@@ -19285,7 +19393,7 @@ function renderContentDisc(){
   if(cs.type==="marketing"){
     tabFix(cs);
     if(!tabAllowed(cs, discView)) return;   /* tabGate says why */   /* only the Summary is open to you: it's shown instead */
-    return discView==="agreement" ? mktAgreementPane(cs) : mktTimelinePane(cs);
+    return discView==="agreement" ? mktAgreementPane(cs) : discView==="messaging" ? mktMessagingPane(cs) : mktTimelinePane(cs);
   }
   if(cs.type==="procdept"){
     if(!canViewSpace(csRef(cs))) return procRequestPane(cs);
