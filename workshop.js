@@ -329,6 +329,10 @@ function onNote(p){
   if(!row || row.workshop_id !== W.id) return;
   const i = NOTES.findIndex(x=> x.id === row.id);
   const before = i >= 0 ? NOTES[i].section_id : null;
+  if(i >= 0 && EDITING === row.id && before === row.section_id){
+    NOTES[i] = Object.assign({}, row, { text: NOTES[i].text });   // my own note coming back: nothing to redraw
+    return;
+  }
   if(i >= 0){
     /* last write wins, except the text of the note I'm typing in stays mine until I'm done */
     if(EDITING === row.id) NOTES[i] = Object.assign({}, row, { text: NOTES[i].text });
@@ -471,6 +475,24 @@ function startEdit(id){
   focusEditor();
   sendTyping(id, true);
 }
+/* Keep the note I'm typing in alive through a redraw: its text, caret and focus.
+   Without this, a redraw (my own note coming back from the database about a
+   second later, or someone else adding a note to the same box) took the
+   textarea out of the page, that counted as clicking away, and an empty new
+   note was deleted. */
+let REDRAWING = 0, DRAFT = null;
+function grabDraft(){
+  const ta = R && EDITING && R.querySelector('.note[data-note="'+EDITING+'"] textarea');
+  return ta ? { id:EDITING, value:ta.value, s:ta.selectionStart, e:ta.selectionEnd, focused:R.activeElement === ta } : null;
+}
+function putDraft(d){
+  if(!d || EDITING !== d.id) return;
+  const ta = R && R.querySelector('.note[data-note="'+d.id+'"] textarea');
+  if(!ta) return;
+  if(ta.value !== d.value) ta.value = d.value;
+  autoGrow(ta);
+  if(d.focused && R.activeElement !== ta){ ta.focus(); try{ ta.setSelectionRange(d.s, d.e); }catch(_){ } }
+}
 function focusEditor(){
   const go = ()=>{
     const ta = R && EDITING && R.querySelector('.note[data-note="'+EDITING+'"] textarea');
@@ -551,6 +573,12 @@ function mount(){
 }
 
 function draw(){
+  if(!R) return;
+  const d = grabDraft();
+  DRAFT = d; REDRAWING++;
+  try{ drawBoard(); putDraft(d); }finally{ DRAFT = null; REDRAWING--; }
+}
+function drawBoard(){
   if(!R) return;
   const page = R.getElementById("page");
   if(!W){
@@ -699,7 +727,10 @@ function drawSection(secId){
   const sec = sectionById(secId);
   /* the note I'm typing in keeps its element (and its caret) */
   const keepEl = EDITING ? box.querySelector('.note[data-note="'+EDITING+'"]') : null;
+  const draft = keepEl ? grabDraft() : null;
   const list = notesIn(secId);
+  REDRAWING++;
+  try{
   box.innerHTML = "";
   if(!list.length){
     const e = document.createElement("div"); e.className = "none";
@@ -711,6 +742,8 @@ function drawSection(secId){
     if(keepEl && n.id === EDITING){ box.appendChild(keepEl); return; }
     box.appendChild(noteEl(n, sec));
   });
+  putDraft(draft);
+  }finally{ REDRAWING--; }
   const cnt = R.querySelector(".meta .cnt");
   if(cnt) cnt.textContent = NOTES.length + " note" + (NOTES.length === 1 ? "" : "s");
   drawPeople();   // note counts per person
@@ -726,7 +759,7 @@ function noteEl(n, sec){
   d.draggable = can && EDITING !== n.id;
   let h = "";
   if(EDITING === n.id){
-    h += '<textarea rows="3" maxlength="2000" placeholder="One idea per note…">'+esc(n.text)+'</textarea>'
+    h += '<textarea rows="3" maxlength="2000" placeholder="One idea per note…">'+esc(DRAFT && DRAFT.id === n.id ? DRAFT.value : n.text)+'</textarea>'
        + '<div class="hint">Enter to save · Shift+Enter for a new line · Esc to cancel</div>';
   } else {
     h += '<div class="nt'+(can ? " ed" : "")+'">' + (n.text ? esc(n.text) : '<span class="ph">' + (who ? "…" : "Empty note") + '</span>') + '</div>';
@@ -818,7 +851,7 @@ function wire(){
     else if(e.key === "Escape"){ e.preventDefault(); finishEdit(false); }
   });
   R.addEventListener("focusout", e=>{
-    if(e.target.tagName !== "TEXTAREA" || !EDITING) return;
+    if(e.target.tagName !== "TEXTAREA" || !EDITING || REDRAWING) return;
     const id = EDITING;
     /* saving on blur, unless focus went to another part of the same note (a tag) */
     setTimeout(()=>{ if(EDITING === id && !(R.activeElement && R.activeElement.closest && R.activeElement.closest('.note[data-note="'+id+'"]'))) finishEdit(true); }, 120);
