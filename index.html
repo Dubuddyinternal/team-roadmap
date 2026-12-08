@@ -14281,6 +14281,9 @@ function mktTalksPane(mk){
     /* the team's own columns (its own questions), saved with the space like Our messaging */
     getCols: ()=> mk.talkCols || [],
     saveCols: cols=>{ mk.talkCols = cols; pushAll(); },
+    /* the built-in columns: { <key>: { name, hidden, options } } — renamed, hidden, their choices */
+    getBase: ()=> mk.talkBase || {},
+    saveBase: cfg=>{ mk.talkBase = cfg; pushAll(); },
   });
 }
 /* 👥 who an agreement is on: a button showing the names; editors tick people from the team */
