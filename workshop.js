@@ -72,6 +72,10 @@ const BRAND = {
     {title:"Dot vote", minutes:5, note:"Each person gets 3 votes across all notes", sections:[]},
   ],
 };
+/* The last box of an idea round: cards the team voted for and agreed to do.
+   Found by its title (sections have no "kind" column). */
+const DOING = { title:"✅ Yes, we're doing this", prompt:"After the vote, move the winning cards here — then give each an owner and a date.", highlight:true };
+function isDoing(s){ return !!s && s.title === DOING.title; }
 /* Second template: also a row in stage26d_revenue_workshop.sql (same id). */
 const REV_COLS = (area)=> [
   {title:"What can be done", prompt:"New ideas in "+area+" that could bring in more revenue. One idea per note."},
@@ -83,8 +87,8 @@ const REVENUE = {
   description: "Marketing and Product, each in three boxes: what can be done, what's already done, what's in process. Then the top ideas to act on.",
   rounds: [
     {title:"Welcome", minutes:5, note:"Facilitator explains how to play", sections:[]},
-    {title:"1 · Marketing", minutes:15, note:"What can we do in marketing to increase revenue?", sections: REV_COLS("marketing")},
-    {title:"2 · Product", minutes:15, note:"What can we do in the product to increase revenue?", sections: REV_COLS("the product")},
+    {title:"1 · Marketing", minutes:15, note:"What can we do in marketing to increase revenue?", sections: REV_COLS("marketing").concat([DOING])},
+    {title:"2 · Product", minutes:15, note:"What can we do in the product to increase revenue?", sections: REV_COLS("the product").concat([DOING])},
     {title:"3 · Top ideas to act on", minutes:10, sections:[
       {title:"Top 3 in marketing", prompt:"The best marketing ideas, each with an owner and a date.", highlight:true},
       {title:"Top 3 in product", prompt:"The best product ideas, each with an owner and a date.", highlight:true}]},
@@ -213,6 +217,9 @@ let RUNNING = {};                     // workshop id → ends_at (ms) while its 
 let TEMPLATES = null;
 let OFFSET = 0, OFFSET_AT = 0;        // server clock − this clock (ms)
 
+let VOTES = [];                       // { id, note_id, user_id } — one 👍 per person per card
+let VOTES_OK = true;                  // false until supabase/stage26f_workshop_votes.sql has run
+let SORT_VOTES = false;               // show the most-voted cards first
 let CUR = null;                       // id of the workshop on screen
 let W = null, SECTIONS = [], NOTES = [], TIMER = null, LOAD_ERR = "";
 let CH = null, CH_ID = null, CH_READY = false;
@@ -334,12 +341,13 @@ async function loadWorkshop(id){
   const sb = supa();
   LOAD_ERR = "";
   if(!sb){ LOAD_ERR = "Not connected to the database."; return; }
-  const [w, s, n, t, pp] = await Promise.all([
+  const [w, s, n, t, pp, vv] = await Promise.all([
     sb.from("workshops").select("*").eq("id", id).maybeSingle(),
     sb.from("workshop_sections").select("*").eq("workshop_id", id),
     sb.from("workshop_notes").select("*").eq("workshop_id", id),
     sb.from("workshop_timer").select("*").eq("workshop_id", id).maybeSingle(),
     sb.from("workshop_participants").select("user_id").eq("workshop_id", id),
+    sb.from("workshop_votes").select("id,note_id,user_id").eq("workshop_id", id),
   ]);
   if(CUR !== id) return;
   if(w.error){ LOAD_ERR = dbErr(w.error); W = null; return; }
@@ -352,7 +360,20 @@ async function loadWorkshop(id){
   NOTES = (n.data || []).slice();
   if(keep && !NOTES.some(x=> x.id === keep.id)) NOTES.push(keep);
   TIMER = t.data || null;
+  VOTES = vv.error ? [] : (vv.data || []).slice();
   PARTS = pp.error ? [] : (pp.data || []).map(x=> x.user_id).filter(u=> u !== W.facilitator_id);
+}
+let VOTES_T = null;
+function reloadVotesSoon(){
+  clearTimeout(VOTES_T);
+  VOTES_T = setTimeout(async ()=>{
+    if(!W) return;
+    const id = W.id;
+    const r = await supa().from("workshop_votes").select("id,note_id,user_id").eq("workshop_id", id);
+    if(r.error || !W || W.id !== id) return;
+    VOTES = r.data || [];
+    SECTIONS.forEach(sc=> drawSection(sc.id));
+  }, 250);
 }
 async function reloadParts(){
   if(!W) return;
@@ -380,6 +401,8 @@ function subscribe(id){
     .on("postgres_changes", { event:"DELETE", schema:"public", table:"workshop_notes" }, onNote)   // deletes can't be filtered: only the id comes through
     .on("postgres_changes", { event:"*", schema:"public", table:"workshop_timer", filter:f }, p=>{ if(p.new && p.new.workshop_id) setTimer(p.new, true); })
     .on("postgres_changes", { event:"*", schema:"public", table:"workshop_sections", filter:f }, ()=> refreshSoon())
+    .on("postgres_changes", { event:"*", schema:"public", table:"workshop_votes", filter:f }, reloadVotesSoon)
+    .on("postgres_changes", { event:"DELETE", schema:"public", table:"workshop_votes" }, reloadVotesSoon)
     .on("postgres_changes", { event:"*", schema:"public", table:"workshops", filter:"id=eq." + id }, p=>{
       if(p.eventType === "DELETE"){ W = null; LOAD_ERR = "This workshop was deleted."; draw(); return; }
       if(p.new && W){
@@ -551,7 +574,48 @@ function tick(){
 }
 
 /* ============================================================ NOTES */
-function notesIn(secId){ const mine = viewNow() === "mine", me = myId(); return NOTES.filter(n=> n.section_id === secId && (!mine || n.author_id === me)).sort((a,b)=> (a.position - b.position) || String(a.created_at).localeCompare(String(b.created_at))); }
+function notesIn(secId, byVotes){ const mine = viewNow() === "mine", me = myId(); return NOTES.filter(n=> n.section_id === secId && (!mine || n.author_id === me)).sort((a,b)=> (byVotes ? votesOn(b.id).length - votesOn(a.id).length : 0) || (a.position - b.position) || String(a.created_at).localeCompare(String(b.created_at))); }
+function votesOn(noteId){ return VOTES.filter(v=> v.note_id === noteId); }
+function iVoted(noteId){ const me = myId(); return VOTES.some(v=> v.note_id === noteId && v.user_id === me); }
+function doingSecOf(round){ return sectionsOf(round).find(isDoing) || null; }
+
+/* 👍 one vote per person per card; click again to take it back. Everyone sees the count. */
+async function toggleVote(noteId){
+  if(!canAdd()) return;
+  const n = NOTES.find(x=> x.id === noteId);
+  if(!n || !String(n.text || "").trim()) return;
+  const me = myId();
+  const mine = VOTES.find(v=> v.note_id === noteId && v.user_id === me);
+  if(mine){
+    VOTES = VOTES.filter(v=> v !== mine);
+    drawSection(n.section_id);
+    const r = await supa().from("workshop_votes").delete().eq("id", mine.id);
+    if(r.error){ VOTES.push(mine); drawSection(n.section_id); toast("Vote not removed: " + dbErr(r.error)); }
+    return;
+  }
+  const row = { id:uuid(), workshop_id:W.id, note_id:noteId, user_id:me, slot:1 };
+  VOTES.push(row);
+  drawSection(n.section_id);
+  const r = await supa().from("workshop_votes").insert(row);
+  if(r.error){
+    VOTES = VOTES.filter(v=> v !== row);
+    drawSection(n.section_id);
+    toast(/3 of your votes|at most/i.test(r.error.message || "")
+      ? "Voting on every card needs supabase/stage26f_workshop_votes.sql to be run in Supabase first."
+      : "Vote not saved: " + dbErr(r.error));
+  }
+}
+/* the facilitator adds the ✅ box to a round of a workshop started before it existed */
+async function addDoing(round){
+  if(!isFac() || closed() || doingSecOf(round)) return;
+  const secs = sectionsOf(round);
+  const row = { id:uuid(), workshop_id:W.id, round_index:round, order:(secs.length ? Math.max.apply(null, secs.map(x=> x.order)) : 0) + 1,
+    title:DOING.title, prompt:DOING.prompt, highlight:true, tag_options:[] };
+  SECTIONS.push(row);
+  draw();
+  const r = await supa().from("workshop_sections").insert(row);
+  if(r.error){ SECTIONS = SECTIONS.filter(x=> x !== row); draw(); toast("Box not added: " + dbErr(r.error)); }
+}
 function sectionsOf(i){ return SECTIONS.filter(s=> s.round_index === i).sort((a,b)=> a.order - b.order); }
 function sectionById(id){ return SECTIONS.find(s=> s.id === id) || null; }
 
@@ -715,9 +779,10 @@ function drawBoard(){
     if(!secs.length){
       h += '<div class="rnote"><b>'+esc(r.note || "")+'</b>';
       if(i === 0) h += '<p>'+esc(HOW)+'</p><p class="sub">Add a note in any box with <b>＋ Add note</b>, or double-click an empty spot. Drag notes to move them. You can edit or delete your own; the facilitator can change any.</p>';
-      else if(/vote/i.test(r.title)) h += '<p class="sub">Voting on the board comes in the next update. Until then, call out your top 3 notes and move the winners into <b>Top 3 to act on</b>.</p>';
+      else if(/vote/i.test(r.title)) h += '<p class="sub">Click 👍 on the cards you like — one vote per card, everyone can vote. Then move the winners into the last box.</p>';
       h += '</div>';
     } else {
+      const canDoing = isFac() && !closed() && !secs.some(x=> x.highlight);
       h += '<div class="secs n'+Math.min(secs.length,4)+'">';
       secs.forEach(s=>{
         h += '<div class="sec'+(s.highlight ? " hl" : "")+'" data-sec="'+s.id+'">'
@@ -727,6 +792,7 @@ function drawBoard(){
            + '</div>';
       });
       h += '</div>';
+      if(canDoing) h += '<button class="add-doing" data-doing="'+i+'" title="Add a last box to this round for the cards you agree to do">＋ Add “'+esc(DOING.title)+'” box</button>';
     }
     h += '</section>';
   });
@@ -809,6 +875,7 @@ function drawPeople(){
   const on = ids.filter(u=> ONLINE[u]).length;
   let h = '<div class="pl1"><span class="plh">'+(invited ? "🔒 Invited only" : "👥 Open to the whole team")+'</span>'
     + '<span class="sub">'+ids.length+' '+(ids.length === 1 ? "person" : "people")+(on ? ' · <b class="onl">'+on+' online now</b>' : '')+' · click a person to see only their notes</span><span class="sp1"></span>'
+    + '<button class="hb'+(SORT_VOTES ? " on" : "")+'" data-h="sortvotes" title="Show the most-voted cards first in every box">👍 Most votes first</button>'
     + '<button class="hb" data-h="responses" title="Every person\'s notes, one by one">📋 Responses</button>'
     + (isFac() && !closed() ? '<button class="hb" data-h="parts" title="Invite or remove people">👥 Participants</button>' : '')
     + '</div><div class="pchips">';
@@ -838,7 +905,7 @@ function drawSection(secId){
   /* the note I'm typing in keeps its element (and its caret) */
   const keepEl = EDITING ? box.querySelector('.note[data-note="'+EDITING+'"]') : null;
   const draft = keepEl ? grabDraft() : null;
-  const list = notesIn(secId);
+  const list = notesIn(secId, SORT_VOTES && !EDITING);
   REDRAWING++;
   try{
   box.innerHTML = "";
@@ -881,8 +948,15 @@ function noteEl(n, sec){
     (can ? opts : tags).forEach(t=>{ h += '<button class="tag'+(tags.includes(t) ? " on" : "")+' t-'+esc(t.replace(/[^a-z]/gi,"").toLowerCase())+'" data-tag="'+esc(t)+'"'+(can ? "" : " disabled")+'>'+esc(t)+'</button>'; });
     h += '</div>';
   }
+  const vs = votesOn(n.id), voted = iVoted(n.id), hasText = !!String(n.text || "").trim();
+  const dsec = sec && !isDoing(sec) ? doingSecOf(sec.round_index) : null;
   h += '<div class="nf">' + avatar(n.author_id)
      + (who ? '<span class="typing">'+avatar(who, "sm")+' typing…</span>' : '<span class="sp1"></span>')
+     + (hasText && EDITING !== n.id && (canAdd() || vs.length)
+        ? '<button class="vote'+(voted ? " on" : "")+(vs.length ? "" : " zero")+'" data-vote'+(canAdd() ? "" : " disabled")+' title="'
+          + esc(vs.length ? "Voted: " + vs.map(v=> person(v.user_id).name).join(", ") : "Vote for this card") + (canAdd() ? (voted ? " · click to take your vote back" : "") : "") + '">👍'+(vs.length ? ' <b>'+vs.length+'</b>' : '')+'</button>'
+        : '')
+     + (dsec && can && hasText && EDITING !== n.id ? '<button class="mv" data-move="'+dsec.id+'" title="Move to “'+esc(DOING.title)+'”">✅</button>' : '')
      + (can && EDITING !== n.id ? '<button class="x" data-del title="Delete note">×</button>' : '')
      + '</div>';
   d.innerHTML = h;
@@ -938,10 +1012,15 @@ function wire(){
     if(chip){ const i = Number(chip.dataset.round); if(isFac() && !closed() && i !== timerNow().round) pickRound(i); else scrollToRound(i); return; }
     const add = t.closest("[data-add]");
     if(add){ addNote(add.dataset.add); return; }
+    const ad = t.closest("[data-doing]");
+    if(ad){ addDoing(Number(ad.dataset.doing)); return; }
     const note = t.closest(".note");
     if(note){
       const id = note.dataset.note;
       if(t.closest("[data-del]")){ deleteNote(id); return; }
+      if(t.closest("[data-vote]")){ toggleVote(id); return; }
+      const mv = t.closest("[data-move]");
+      if(mv){ moveNote(id, mv.dataset.move, null); toast("Moved to “" + DOING.title + "”"); return; }
       const tag = t.closest("[data-tag]");
       if(tag){ toggleTag(id, tag.dataset.tag); return; }
       if(t.closest(".nt.ed")){ startEdit(id); return; }
@@ -1019,6 +1098,7 @@ function onHead(a, el){
   if(a === "changefac"){ openChangeFac(); return; }
   if(a === "clearfocus"){ setFocus(null); return; }
   if(a === "responses"){ openResponses(); return; }
+  if(a === "sortvotes"){ SORT_VOTES = !SORT_VOTES; drawPeople(); SECTIONS.forEach(sc=> drawSection(sc.id)); return; }
   if(a === "parts"){ openParticipants(); return; }
   if(a === "space"){ if(OPT.openSpace) OPT.openSpace(W.space_id); return; }
   if(a === "link"){
@@ -1076,8 +1156,11 @@ async function loadTemplates(){
       return t;
     }).filter(t=> Array.isArray(t.rounds) && t.rounds.length);
   }
-  if(!list.some(t=> t.id === BRAND.id)) list.unshift(BRAND);
-  if(!list.some(t=> t.id === REVENUE.id)) list.splice(1, 0, REVENUE);
+  /* the built-in templates always come from this file, so a change here reaches everyone
+     even where the database still holds an older copy of the same template */
+  list = list.filter(t=> t.id !== BRAND.id && t.id !== REVENUE.id && t.id !== OKRS_WS.id);
+  list.unshift(BRAND);
+  list.splice(1, 0, REVENUE);
   if(!list.some(t=> t.id === OKRS_WS.id)) list.splice(2, 0, OKRS_WS);
   TEMPLATES = list;
   return list;
@@ -1383,6 +1466,17 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
 .rnote{background:var(--card);border:1px dashed var(--line2);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
 .rnote p{color:var(--ink)}
 .secs{display:grid;gap:10px}
+.vote{border:1px solid #E7D9A8;background:#FFFDF3;border-radius:999px;padding:2px 9px;font-size:12px;cursor:pointer;color:#6B5A1E;line-height:18px}
+.vote:hover{border-color:#C9A227}
+.vote.zero{opacity:.55}
+.note:hover .vote.zero{opacity:1}
+.vote.on{background:#E8743B;border-color:#E8743B;color:#fff;opacity:1}
+.vote b{font-weight:700}
+.vote[disabled]{cursor:default}
+.mv{border:1px solid #CFE6D3;background:#F3FBF4;border-radius:999px;padding:2px 7px;font-size:12px;cursor:pointer;margin-left:4px;opacity:.6}
+.mv:hover{opacity:1;border-color:#4C9A5A}
+.add-doing{margin-top:10px;border:1.5px dashed #9CCFA6;background:#F6FCF7;color:#2F7A3D;border-radius:10px;padding:9px 14px;font-weight:700;font-size:13px;cursor:pointer;width:100%}
+.add-doing:hover{border-color:#4C9A5A}
 .secs.n1{grid-template-columns:1fr}
 .secs.n2{grid-template-columns:repeat(2,minmax(0,1fr))}
 .secs.n3{grid-template-columns:repeat(3,minmax(0,1fr))}
