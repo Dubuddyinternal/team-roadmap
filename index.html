@@ -45,7 +45,8 @@
 <script src="performance.js"></script><!-- 📈 My Performance: OKRs, feedback + senior's review, check-ins, agreements -->
 <script src="accounts.js"></script><!-- Accounts: payment requests, payroll, My payments -->
 <script src="wiki-docs.js"></script><!-- Our Wiki: write documents in the app -->
-<script src="my-todo.js"></script><!-- My To-do (Our To-do when shared): everything assigned to / tagging me + my own to-dos -->
+<script src="my-todo.js"></script>
+<script src="one-page-plan.js"></script><!-- 📄 One page plan: this month, a heading per department, one line per thing --><!-- My To-do (Our To-do when shared): everything assigned to / tagging me + my own to-dos -->
 <script>
 /* ============================================================
    ONE-TIME SETUP with JSONBin (~3 minutes)
@@ -20708,6 +20709,8 @@ function renderAll(){
       ws.appendChild(_more);
     }
     // "＋ New roadmap" lives in Administration → Roadmaps now, for roles given "Create roadmaps"
+    /* ---- 📄 One page plan: sits right above SPACES ---- */
+    if(typeof opPlanSideItem==="function"){ const _opp = opPlanSideItem(); if(_opp) ws.appendChild(_opp); }
 
     WORKSPACE_GROUPS.forEach(g=>{
       const lbl = document.createElement("div");
