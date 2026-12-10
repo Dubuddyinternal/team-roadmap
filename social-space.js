@@ -782,6 +782,12 @@ const STAGES = [
   {id:"todo",label:"Ideas"},{id:"draft",label:"To shoot"},{id:"inprogress",label:"Editing"},
   {id:"inreview",label:"Your check"},{id:"approved",label:"Scheduled"},{id:"published",label:"Live"}
 ];
+/* columns a space leaves off its board: MK YAPS has no Editing and no Scheduled. The stages still exist (Claude's
+   pipeline still passes cards through them); a card in a hidden stage shows in the column before it
+   (Editing → To shoot, Scheduled → Your check), and the card's Status buttons step over them */
+function stageHidden(id){ return !!SPACE && /^\s*mk\s*yaps\s*$/i.test(SPACE.name||"") && (id==="inprogress"||id==="approved"); }
+function boardStages(){ return STAGES.filter(s=>!stageHidden(s.id)); }
+function boardStageOf(st){ let i=STAGES.findIndex(s=>s.id===st); if(i<0) return st; while(i>0 && stageHidden(STAGES[i].id)) i--; return STAGES[i].id; }
 const OLD_COL = { todo:"todo", draft:"draft", progress:"inprogress", review:"inreview", approved:"approved", published:"published" };
 const REJECT_REASONS = ["Keyword too broad","Search volume too low","Already covered","Off-brand for Dubuddy","Wrong format for the topic","Not enough to say","Timing is wrong"];
 const STATUS_UI = { new:{label:"New",cls:""}, under_review:{label:"Under review",cls:"warn"},
@@ -2653,7 +2659,7 @@ function detailHTML(key){
     return head(`${pct(pubIdeas.length,vI.length)}% of ideas became posts`,"every idea ever logged")
       + dstats([["Logged",vI.length,""],["Accepted",acc.length,`${pct(acc.length,vI.length)}%`],["In the pipeline",inPipe.length,"accepted, not out yet"],
           ["Published",pubIdeas.length,`${pct(pubIdeas.length,vI.length)}%`],["Published without an idea",allPub.filter(c=>!c.ideaId).length,"cards made directly"]])
-      + `<div class="dgrid">${hbars("Where accepted ideas are now",STAGES.map(st=>({label:st.label,v:vC.filter(c=>c.ideaId&&c.stage===st.id).length,color:st.id==="published"?"var(--good)":"var(--c1)"})))}
+      + `<div class="dgrid">${hbars("Where accepted ideas are now",boardStages().map(st=>({label:st.label,v:vC.filter(c=>c.ideaId&&boardStageOf(c.stage)===st.id).length,color:st.id==="published"?"var(--good)":"var(--c1)"})))}
          ${hbars("Every idea by status",stBars(vI))}</div>`
       + dtable("Accepted ideas and their cards",["Idea","By","On","Platform","Status","Card"],acc.map(ideaRow),"No accepted ideas yet.");
   }
@@ -2713,7 +2719,7 @@ function detailHTML(key){
       + dstats([["In Ideas",todo.length,todo.length<3?"thin — log and accept more ideas":todo.length>20?"hoarding — too many waiting":"healthy"],
           ["Oldest",todo.length&&todo[0].age!=null?todo[0].age+" d":"—","since it was accepted"],
           ["Research not done",todo.filter(x=>!gatePass(x.c,"research")).length,"needed before Editing"],
-          ...STAGES.filter(st=>st.id!=="todo"&&st.id!=="published").map(st=>[st.label,vC.filter(c=>c.stage===st.id).length,"further along"])])
+          ...boardStages().filter(st=>st.id!=="todo"&&st.id!=="published").map(st=>[st.label,vC.filter(c=>boardStageOf(c.stage)===st.id).length,"further along"])])
       + `<div class="dgrid">${hbars("Waiting, by video type",TYPES().map(k=>({label:vtypeLabel(k),v:todo.filter(x=>x.c.vtype===k).length,color:vtypeColor(k)})).filter(x=>x.v))}
          ${hbars("Waiting, by platform",PLATS().map(k=>({label:regLabel("platform",k),v:todo.filter(x=>x.c.platform===k).length,color:platColor(k)})).filter(x=>x.v))}</div>`
       + dtable("Cards in Ideas",["Card","Type","Waiting","Research"],todo.map(x=>`<tr data-card="${x.c.id}" style="cursor:pointer"><td class="td-idea">${cardTitle(x.c)}</td>
@@ -2972,7 +2978,7 @@ function renderProcess(){
       <div class="lbl" style="padding:4px 8px">Type</div>${fOpts.map(([v,t])=>`<label><input type="checkbox" value="${esc(v)}" ${PROCF.includes(v)?"checked":""}>${esc(t)}</label>`).join("")}
       <div class="lbl" style="padding:8px 8px 4px">Tag</div>${tOpts.map(([v,t])=>`<label><input type="checkbox" value="${esc(v)}" ${PROCF.includes(v)?"checked":""}>${ktagFromLabel(t)}</label>`).join("")}
       <div class="pmft"><button type="button" class="btn sm" id="pmAll">All categories</button><button type="button" class="btn sm pri" id="pmOk">Done</button></div></div></div>`;
-  const cols=STAGES.map(s=>{ const items=BC.filter(c=>c.stage===s.id);
+  const cols=boardStages().map(s=>{ const items=BC.filter(c=>boardStageOf(c.stage)===s.id);
     return `<div class="col" data-stage="${s.id}">
       <div class="col-h"><h4>${s.label}</h4><span class="count">${items.length}</span></div>
       ${items.map(c=>{ const lp=livePost(c); return `<div class="kcard ${ro?"ro":""} ${c.priority==="high"?"hot":""} ${c.stage==="published"?"live":""}" draggable="${ro?"false":"true"}" data-card="${c.id}">
@@ -2990,10 +2996,14 @@ function renderProcess(){
   $("#pane-process").innerHTML=`
     <div class="apibar" style="background:var(--accent-soft);border-color:color-mix(in srgb,var(--accent) 30%,transparent)">
       <span class="ic" style="color:var(--accent);border-color:var(--accent)">FLOW</span>
-      <p><b>Ideas → To shoot → Editing → Your check → Scheduled → Live.</b> Accepting an idea books the next free posting slot.
+      ${boardStages().length<STAGES.length
+        ? `<p><b>${boardStages().map(st=>esc(st.label)).join(" → ")}.</b> Accepting an idea books the next free posting slot.
+      A card moves through <b>Ideas</b> and <b>To shoot</b> freely,
+      leaves <b>Your check</b> only with the title, description and hashtags, and goes <b>Live</b> with its post link.</p>`
+        : `<p><b>Ideas → To shoot → Editing → Your check → Scheduled → Live.</b> Accepting an idea books the next free posting slot.
       Claude moves cards through Editing and Your check by itself; you approve the edit, then post now or at the slot.
       A card moves through <b>Ideas</b>, <b>To shoot</b> and <b>Editing</b> freely,
-      leaves <b>Your check</b> only with the title, description and hashtags, and goes <b>Live</b> with its post link.</p></div>
+      leaves <b>Your check</b> only with the title, description and hashtags, and goes <b>Live</b> with its post link.</p>`}</div>
     <div class="sec"><div class="sec-h"><h3>Content Process</h3>
       <span class="hint">${BC.length}${PROCF.length?" of "+ALL.length:""} card${BC.length===1?"":"s"} · ${ro?"click a card to open it":"drag cards between columns, or click one to open it"}</span>
       ${catSel}
@@ -3030,7 +3040,7 @@ function renderProcess(){
     col.addEventListener("dragleave",()=>col.classList.remove("over","no"));
     col.addEventListener("drop",e=>{ e.preventDefault(); col.classList.remove("over","no");
       const id=DRAG||e.dataTransfer.getData("text/plain"); const c=CARDS.find(x=>x.id===id); if(!c) return;
-      const to=col.dataset.stage; if(c.stage===to) return;
+      const to=col.dataset.stage; if(boardStageOf(c.stage)===to) return;   // already shown in this column
       const v=canMove(c,to);
       if(!v.ok){ openCard(c.id,true); toast("Can't move yet — "+v.msg.charAt(0).toLowerCase()+v.msg.slice(1)); return; }
       if(moveCard(c,to)) toast(`Moved to ${STAGES.find(s=>s.id===to).label}`); });
@@ -3744,7 +3754,8 @@ function openCard(id,showGate,preset){
 
     // ---- the layout: the work as numbered steps on the left (only the ones this type needs), the card's facts on the right
     const live=isLive(c);
-    const nextSt=idx<STAGES.length-1?STAGES[idx+1]:null, nextOk=nextSt?canMove(c,nextSt.id):{ok:true};
+    const VS=boardStages(), vIdx=Math.max(0,VS.findIndex(s=>s.id===boardStageOf(c.stage)));   // the board's columns (some spaces hide a few)
+    const nextSt=vIdx<VS.length-1?VS[vIdx+1]:null, nextOk=nextSt?canMove(c,nextSt.id):{ok:true};
     const shot=!["todo","draft"].includes(c.stage);
     const copyMiss=[!c.pre.title&&"title",!c.pre.desc&&"description",!c.pre.hashtags&&"hashtags"].filter(Boolean);
     const linksMiss=plats(c).filter(pl=>!linkOf(c,pl));
@@ -3891,9 +3902,9 @@ function openCard(id,showGate,preset){
     const kv=(k,v)=>`<div class="kv"><span>${k}</span><span>${v}</span></div>`;
     const sideHtml=`<aside class="cv-side">
       ${isNew?"":`<div class="sbox"><h5>Status</h5>
-        <div class="stat"><span class="stat-cur">${esc(STAGES[idx].label)}</span>${useClaude?PIPE.badge(c.id):""}</div>
+        <div class="stat"><span class="stat-cur">${esc(VS[vIdx].label)}</span>${useClaude?PIPE.badge(c.id):""}</div>
         <div class="row stat-move" data-w="1">
-          ${idx>0?`<button class="btn sm" data-move="${STAGES[idx-1].id}">← ${STAGES[idx-1].label}</button>`:""}
+          ${vIdx>0?`<button class="btn sm" data-move="${VS[vIdx-1].id}">← ${VS[vIdx-1].label}</button>`:""}
           ${nextSt?`<button class="btn sm pri" data-move="${nextSt.id}" ${nextOk.ok?"":"disabled"}>${nextSt.label} →</button>`:""}</div>
         ${nextSt&&!nextOk.ok?`<div class="stat-miss"><b>Before “${esc(nextSt.label)}”:</b> ${esc(nextOk.msg)}</div>`:""}
         <p class="hint" style="margin:8px 0 0">Or drag the card on the board.</p>
@@ -3916,9 +3927,9 @@ function openCard(id,showGate,preset){
     </aside>`;
 
     openDrawer(`
-    <div class="dr-h"><div style="min-width:0;flex:1"><div class="lbl">${esc(F.icon+" "+F.name)} · ${STAGES[idx].label}${srcIdea?" · from Ideation":""}</div>
+    <div class="dr-h"><div style="min-width:0;flex:1"><div class="lbl">${esc(F.icon+" "+F.name)} · ${VS[vIdx].label}${srcIdea?" · from Ideation":""}</div>
       <h3 style="margin-top:4px">${isNew?"New card":esc(c.pre.title||c.idea)}</h3>
-      ${isNew?"":`<div class="stgs">${STAGES.map((st,k)=>`<span class="stg ${k<idx?"done":k===idx?"now":""}"><i>${k<idx?"✓":k+1}</i>${st.label}</span>`).join("")}</div>`}</div>
+      ${isNew?"":`<div class="stgs">${VS.map((st,k)=>`<span class="stg ${k<vIdx?"done":k===vIdx?"now":""}"><i>${k<vIdx?"✓":k+1}</i>${st.label}</span>`).join("")}</div>`}</div>
       <button class="btn sm" id="xClose">Close</button></div>
     <div class="cv"><div class="cv-main">${stepsHtml}${pubLinkHtml(c)}${isNew?"":`<div data-cmthost></div>`}</div>${sideHtml}</div>
     <div class="row dr-foot">
