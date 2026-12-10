@@ -13868,7 +13868,7 @@ function spaceTabsFor(cs){
   const S = [["summary","📊 Summary"]];
   switch(cs.type){
     case "marketing": return MKT_TABS;
-    case "social":    return window.SX ? SX.tabs : [];
+    case "social":    return window.SX ? SX.tabs.filter(([k])=> !tabDropped(cs, k)) : [];
     case "campaign":  return window.CX ? campTabs(cs) : [];
     case "watch":     return window.WX ? WX.tabs : [];
     case "horizon":   return window.HX ? HX.tabs : [];
@@ -13882,7 +13882,13 @@ function spaceTabsFor(cs){
   }
   return [];
 }
+/* tabs a space doesn't have at all (not an access rule, so nobody sees them, admins included):
+   MK YAPS has no 🎯 Individual OKRs and no 👀 Keep an Eye on 2nd Love */
+function tabDropped(cs, key){
+  const TABS_DROPPED = [ { type:"social", name:/^\s*mk\s*yaps\s*$/i, tabs:["okrs","rivals"] } ];
+  return !!cs && TABS_DROPPED.some(r=> cs.type===r.type && r.name.test(cs.name||"") && r.tabs.includes(key)); }
 function tabAllowed(cs, key){
+  if(tabDropped(cs, key)) return false;
   { const u = currentUser(); if(cs && u && !mktFullAccess(u, cs)){ const sp = secPermOf(cs, key, u.email); if(sp) return !!sp.v; } }   // 🛡 Space Permissions → sections
   const acc = tabAccOf(cs, key);
   if(!Array.isArray(acc)) return true;
@@ -19172,6 +19178,7 @@ function renderContentSocial(){
   const wrap = $("content"); wrap.innerHTML = "";
   const cs = currentSocial();
   if(!cs){ view = "roadmap"; renderAll(); return; }
+  if(tabDropped(cs, socialView)) socialView = "summary";   /* a tab this space doesn't have (e.g. remembered from another space) */
   if(campSyncCards()) saveQuiet();   // a campaign's YouTube / Instagram pieces are cards here too
   // drawn by social-space.js (the team's Social Media template); saves ride in cspaces
   SX.render(cs, wrap, {
