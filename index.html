@@ -2954,6 +2954,7 @@ body.rm-chart #pane-work > .controls{display:none}
 .rmg-wk.warn.past .rmg-wkwarn{background:#7A2A22}
 .rmg-wkwarn{display:inline-block;margin-right:5px;padding:0 6px;border-radius:99px;background:#C8473B;color:#fff;font-family:var(--mono);font-size:10px;font-weight:700;cursor:help}
 .dv-sidetree{margin:2px 0 6px}
+.tab.tab-newsprint{margin-left:auto;color:var(--brand,#E8743B);font-weight:700}
 .dv-sidetree .ws-sub,.dv-sidetree .ws-sub2{display:flex;align-items:center;gap:6px;position:relative}
 .dv-sidetree .ws-sub{padding:6px 8px 6px 26px;font-size:13px;font-weight:600}
 .dv-sidetree .ws-sub2{padding:5px 8px 5px 46px;font-size:12.5px}
@@ -9115,6 +9116,12 @@ function renderTabs(){
       : (()=>{ selectWorkTab(t.key); });
     strip.appendChild(b);
   });
+  /* the Development board: start a sprint right from its tabs */
+  if(view==="dev" && canEditHere() && DEV.spaces.length){   /* editMode is set after the tabs are drawn */
+    const ns = document.createElement("button"); ns.className = "tab tab-newsprint"; ns.textContent = "\uFF0B New sprint";
+    ns.title = "Start a new sprint for this team"; ns.onclick = ()=> devNewSprint();
+    strip.appendChild(ns);
+  }
   applyPaneTab();
 }
 function renderHeader(){
@@ -13336,19 +13343,27 @@ function devTeamMenuItems(space){
       }
   };
   return [
-    {label:"\uFF0B New sprint", onClick:()=> openDialog("New sprint in \u201C"+space.name+"\u201D", {title:"Sprint "+(DEV.sprints.filter(x=>x.space===space.id).length+1), assignee:""}, v=>{
-      const sp = { id:"sp-"+Date.now().toString(36), name:v.title, space:space.id };
-      if(v.start) sp.start = v.start;
-      if(v.deadline) sp.end = v.deadline;
-      if(v.assignee) sp.owner = v.assignee;
-      DEV.sprints.push(sp); devSpace = space.id; devSprint = sp.id; devView = "board";
-      saveDev(); toast("Sprint created \u2014 pull cards in from the Backlog tab");
-    }, DEV_SPRINT_DLG)},
+    {label:"\uFF0B New sprint", onClick:()=> devNewSprint(space)},
     {label:"\u270F\uFE0F Rename team", onClick:()=> openDialog("Rename dev team", {title:space.name}, v=>{ space.name = v.title; saveDev(); }, {hideExtras:true, titleLabel:"Team / space name"})},
     i>0 && {label:"\u2191 Move up", onClick:()=>{ DEV.spaces.splice(i-1, 0, DEV.spaces.splice(i,1)[0]); saveDev(); }},
     i<DEV.spaces.length-1 && {label:"\u2193 Move down", onClick:()=>{ DEV.spaces.splice(i+1, 0, DEV.spaces.splice(i,1)[0]); saveDev(); }},
     {label:"Delete team\u2026", danger:true, onClick: doDelete},
   ].filter(Boolean);
+}
+/* ＋ New sprint for a dev team (the team on screen when none is given) — from the team's ⋯ menu,
+   the engineering space's ⋯ menu, or the ＋ New sprint button at the end of the board's tabs */
+function devNewSprint(space){
+  space = space || DEV.spaces.find(s=> s.id===currentSpace()) || (devHostCs() && devTeamsOf(devHostCs())[0]) || DEV.spaces[0];
+  if(!space){ toast("Make a dev team first (\uFF0B New dev team)"); return; }
+  if(!editMode){ toast("You need edit rights in this space to start a sprint"); return; }
+  openDialog("New sprint in \u201C"+space.name+"\u201D", {title:"Sprint "+(DEV.sprints.filter(x=>x.space===space.id).length+1), assignee:""}, v=>{
+    const sp = { id:"sp-"+Date.now().toString(36), name:v.title, space:space.id };
+    if(v.start) sp.start = v.start;
+    if(v.deadline) sp.end = v.deadline;
+    if(v.assignee) sp.owner = v.assignee;
+    DEV.sprints.push(sp); view = "dev"; devSpace = space.id; devSprint = sp.id; devView = "board"; paneTab = "work";
+    saveDev(); toast("Sprint created \u2014 pull cards in from the Backlog tab");
+  }, DEV_SPRINT_DLG);
 }
 // the sprint dialog: name, dates and its owner (who's answerable for it)
 const DEV_SPRINT_DLG = {hideExtras:true, dates:true, assignee:true, assigneeLabel:"Sprint owner (optional)"};
@@ -14598,8 +14613,8 @@ function renderContentDev(){
     const d = document.createElement("div");
     d.className = "empty";
     d.textContent = DEV.sprints.length
-      ? "All sprints completed. " + (editMode ? "Add the next one from the team\u2019s \u22EF menu on the left." : "Turn on Edit to start the next sprint.")
-      : (editMode ? "No sprint yet \u2014 add one from the team\u2019s \u22EF menu on the left (\uFF0B New sprint), then pull backlog items in." : "No sprint yet \u2014 turn on Edit to create Sprint 1.");
+      ? "All sprints completed. " + (editMode ? "Start the next one with \uFF0B New sprint at the right end of the tabs." : "Turn on Edit to start the next sprint.")
+      : (editMode ? "No sprint yet \u2014 click \uFF0B New sprint at the right end of the tabs, then pull backlog items in." : "No sprint yet \u2014 turn on Edit to create Sprint 1.");
     wrap.appendChild(d);
   }
   return;
@@ -20733,6 +20748,7 @@ function renderAll(){
           menu.onclick = e=>{ e.stopPropagation(); openRowMenu(menu, [
             {label:"Settings", onClick:()=> openSpaceSettings(ref)},
             {label:"Set background", onClick:()=> openBgPicker(ref)},
+            w.key==="dev" && {label:"\uFF0B New sprint", onClick:()=> devNewSprint()},
             w.key==="dev" && {label:"\uFF0B New dev team", onClick: devNewTeam},
             {label:"\uD83D\uDE48 Hide from my sidebar", onClick:()=> setHiddenForMe("b:"+w.key, true, w.label)},
             hasPerm("delete_spaces") && {label:"Delete\u2026", danger:true, onClick:()=> { if(w.key==="bugs") deleteBuiltinBugs(); else deleteBuiltinDev(); }},
@@ -20838,7 +20854,7 @@ function renderAll(){
             {label:"Set background", onClick:()=> openBgPicker({key:"cs:"+cs.id, obj:cs, name:cs.name})},
           ];
           if(cs.type==="pdt") _items.push({label:"Board mapping", onClick:()=>{ view="pdt"; activeCspace=cs.id; pdtView="mapping"; renderAll(); }});
-          if(cs.type==="scrum") _items.push({label:"\uFF0B New dev team", onClick: devNewTeam});
+          if(cs.type==="scrum") _items.push({label:"\uFF0B New sprint", onClick:()=>{ const t = (DEV.spaces.find(x=> x.id===cs.devId)) || devTeamsOf(cs)[0]; devNewSprint(t); }}, {label:"\uFF0B New dev team", onClick: devNewTeam});
           if(cs.type==="marketing" && hasPerm("add_spaces")) _items.push({label:"\uFF0B Add space inside", onClick:()=> openMarketingTemplates(cs)});
           { const _mk = cs.type==="marketing" ? cs : mktParentOf(cs);   /* Marketing → its spaces · a space inside → its sections */
             if(_mk && canManageMktPerms(_mk)) _items.push({label:"🛡 Space Permissions", onClick:()=> cs.type==="marketing" ? mktPermsPanel(_mk) : mktPermsPanel(_mk, cs)}); }
