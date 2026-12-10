@@ -782,10 +782,10 @@ const STAGES = [
   {id:"todo",label:"Ideas"},{id:"draft",label:"To shoot"},{id:"inprogress",label:"Editing"},
   {id:"inreview",label:"Your check"},{id:"approved",label:"Scheduled"},{id:"published",label:"Live"}
 ];
-/* columns a space leaves off its board: MK YAPS has no Editing and no Scheduled. The stages still exist (Claude's
-   pipeline still passes cards through them); a card in a hidden stage shows in the column before it
-   (Editing → To shoot, Scheduled → Your check), and the card's Status buttons step over them */
-function stageHidden(id){ return !!SPACE && /^\s*mk\s*yaps\s*$/i.test(SPACE.name||"") && (id==="inprogress"||id==="approved"); }
+/* columns a space leaves off its board: MK YAPS has only Ideas → To shoot → Live (no Editing, Your check or Scheduled).
+   The stages still exist (Claude's pipeline still passes cards through them); a card in a hidden stage shows in the
+   nearest column before it (here: To shoot), and the card's Status buttons step over them */
+function stageHidden(id){ return !!SPACE && /^\s*mk\s*yaps\s*$/i.test(SPACE.name||"") && (id==="inprogress"||id==="inreview"||id==="approved"); }
 function boardStages(){ return STAGES.filter(s=>!stageHidden(s.id)); }
 function boardStageOf(st){ let i=STAGES.findIndex(s=>s.id===st); if(i<0) return st; while(i>0 && stageHidden(STAGES[i].id)) i--; return STAGES[i].id; }
 const OLD_COL = { todo:"todo", draft:"draft", progress:"inprogress", review:"inreview", approved:"approved", published:"published" };
@@ -2998,8 +2998,7 @@ function renderProcess(){
       <span class="ic" style="color:var(--accent);border-color:var(--accent)">FLOW</span>
       ${boardStages().length<STAGES.length
         ? `<p><b>${boardStages().map(st=>esc(st.label)).join(" → ")}.</b> Accepting an idea books the next free posting slot.
-      A card moves through <b>Ideas</b> and <b>To shoot</b> freely,
-      leaves <b>Your check</b> only with the title, description and hashtags, and goes <b>Live</b> with its post link.</p>`
+      A card moves from <b>Ideas</b> to <b>To shoot</b> freely, and goes <b>Live</b> once it has its title, description, hashtags and post link.</p>`
         : `<p><b>Ideas → To shoot → Editing → Your check → Scheduled → Live.</b> Accepting an idea books the next free posting slot.
       Claude moves cards through Editing and Your check by itself; you approve the edit, then post now or at the slot.
       A card moves through <b>Ideas</b>, <b>To shoot</b> and <b>Editing</b> freely,
