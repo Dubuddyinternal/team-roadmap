@@ -46,7 +46,8 @@
 <script src="accounts.js"></script><!-- Accounts: payment requests, payroll, My payments -->
 <script src="wiki-docs.js"></script><!-- Our Wiki: write documents in the app -->
 <script src="my-todo.js"></script>
-<script src="one-page-plan.js"></script><!-- 📄 One page plan: this month, a heading per department, one line per thing --><!-- My To-do (Our To-do when shared): everything assigned to / tagging me + my own to-dos -->
+<script src="one-page-plan.js"></script>
+<script src="marketing-todo.js"></script><!-- ✅ To-do tab in Marketing spaces: To do / In progress / Done, only for chosen people --><!-- 📄 One page plan: this month, a heading per department, one line per thing --><!-- My To-do (Our To-do when shared): everything assigned to / tagging me + my own to-dos -->
 <script>
 /* ============================================================
    ONE-TIME SETUP with JSONBin (~3 minutes)
@@ -6123,7 +6124,7 @@ function mktPermsPanel(mkt, sub){
   };
   const effective = (u, it)=>{
     if(sub){ const m = (work[it.id]||{})[u.email]; if(m) return { v:!!m.v, e:!!m.e, d:!!m.d, own:true };
-      const sl = spaceLevel(u, sub); const acc = sub.tabAccess && sub.tabAccess[it.id];
+      const sl = spaceLevel(u, sub); const acc = tabAccOf(sub, it.id);
       return { v: sl.v && (!Array.isArray(acc) || acc.includes(u.email)), e:sl.e, d:sl.d, own:false }; }
     return spaceLevel(u, it.cs);
   };
@@ -9042,7 +9043,7 @@ function workTabs(){
   if(view==="disc"){
     // Product Roadmap spaces: no stage board (an idea's stage is set from All ideas); Timeline is a Gantt
     const _ct = (currentDisc() || {}).type;
-    if(_ct==="marketing") return [{key:"agreement",label:"🤝 Our agreement"},{key:"messaging",label:"💬 Our messaging"},{key:"talks",label:"📇 User conversations"},{key:"timeline",label:"Timeline"}];
+    if(_ct==="marketing") return [{key:"agreement",label:"🤝 Our agreement"},{key:"messaging",label:"💬 Our messaging"},{key:"talks",label:"📇 User conversations"},{key:"todo",label:"✅ To-do"},{key:"timeline",label:"Timeline"}];
     if(_ct==="procdept") return procHasAccess(currentDisc()) || canViewSpace(csRef(currentDisc()))
       ? [{key:"ideas",label:"⚙️ Process improvements"},{key:"timeline",label:"Timeline"}] : [{key:"ideas",label:"🔒 Request access"}];
     if(_ct==="process") return [{key:"ideas",label:"All ideas"},{key:"timeline",label:"Timeline"},{key:"team",label:"👥 From team"}];
@@ -13825,7 +13826,18 @@ function mktTimelineMap(mk){
    ================================================================ */
 /* who can see each tab of a space: cs.tabAccess = { <tab key>: [email] } — a missing key means everyone who can
    see the space. Team Owners/Admins, its 👑 heads and its space admins always see them all. */
-const MKT_TABS = [["summary","📊 Summary"],["agreement","🤝 Our agreement"],["messaging","💬 Our messaging"],["talks","📇 User conversations"],["timeline","🗓 Timeline"]];
+const MKT_TABS = [["summary","📊 Summary"],["agreement","🤝 Our agreement"],["messaging","💬 Our messaging"],["talks","📇 User conversations"],["todo","✅ To-do"],["timeline","🗓 Timeline"]];
+/* tabs that start private: only Owners, Admins, heads and space admins until people are chosen in 👁 Tab access.
+   Opening one to everyone stores "all" for it (a missing key would mean private again). */
+const TAB_PRIVATE = { marketing:["todo"] };
+function tabPrivate(cs, k){ return !!cs && (TAB_PRIVATE[cs.type] || []).includes(k); }
+/* the chosen people for a tab: [email], or undefined when everyone who sees the space sees it */
+function tabAccOf(cs, k){
+  const raw = cs && cs.tabAccess ? cs.tabAccess[k] : undefined;
+  if(Array.isArray(raw)) return raw;
+  if(raw === undefined && tabPrivate(cs, k)) return [];
+  return undefined;
+}
 const TAB_NOSUM = ["social","campaign","watch","horizon","maverick"];   /* these have no Summary pane: their tabs are all their own */
 /* a space's tabs, in the order they show, for 👁 Tab access */
 function spaceTabsFor(cs){
@@ -13849,7 +13861,7 @@ function spaceTabsFor(cs){
 }
 function tabAllowed(cs, key){
   { const u = currentUser(); if(cs && u && !mktFullAccess(u, cs)){ const sp = secPermOf(cs, key, u.email); if(sp) return !!sp.v; } }   // 🛡 Space Permissions → sections
-  const acc = cs && cs.tabAccess && cs.tabAccess[key];
+  const acc = tabAccOf(cs, key);
   if(!Array.isArray(acc)) return true;
   const me = currentUser(); if(!me) return false;
   if(iAmTeamAdmin() || canInSpace("admin", csRef(cs))) return true;
@@ -13874,7 +13886,7 @@ function tabSetWork(k){
 }
 /* nothing of this space is open to you */
 /* some tab of this space is limited: 👁 Tab access, or 🛡 Space Permissions on its sections */
-function tabRestricted(cs){ if(!cs) return false; if(cs.tabAccess) return true; const p = mktParentOf(cs); return !!(p && p.sectionPerms && p.sectionPerms[cs.id]); }
+function tabRestricted(cs){ if(!cs) return false; if(cs.tabAccess || (TAB_PRIVATE[cs.type] || []).length) return true; const p = mktParentOf(cs); return !!(p && p.sectionPerms && p.sectionPerms[cs.id]); }
 function tabNoneAllowed(cs){ return tabRestricted(cs) && !spaceTabsFor(cs).some(([k])=> tabAllowed(cs, k)); }
 /* land on a tab you may see: the first open work tab, else the Summary */
 function tabFix(cs){
@@ -13908,13 +13920,13 @@ function drawTabAccess(cs, body){
   spaceTabsFor(cs).forEach(([k, label])=>{
     const box = document.createElement("div"); box.className = "ta-box";
     const h = document.createElement("div"); h.className = "ta-h"; h.textContent = label; box.appendChild(h);
-    const acc = cs.tabAccess && cs.tabAccess[k];
+    const acc = tabAccOf(cs, k);
     const mode = document.createElement("select"); mode.className = "person-role";
     [["all","Everyone who can see " + cs.name],["some","Only chosen people"]].forEach(([v, t])=>{ const o = document.createElement("option"); o.value = v; o.textContent = t; mode.appendChild(o); });
     mode.value = Array.isArray(acc) ? "some" : "all";
     mode.onchange = ()=>{
       cs.tabAccess = cs.tabAccess || {};
-      if(mode.value==="all") delete cs.tabAccess[k]; else cs.tabAccess[k] = [];
+      if(mode.value==="all"){ if(tabPrivate(cs, k)) cs.tabAccess[k] = "all"; else delete cs.tabAccess[k]; } else cs.tabAccess[k] = [];
       if(!Object.keys(cs.tabAccess).length) delete cs.tabAccess;
       persistSpace(ssRef); drawSpaceSettings(); renderAll();
     };
@@ -13924,7 +13936,7 @@ function drawTabAccess(cs, body){
       team.forEach(u=>{
         const r = document.createElement("label"); r.className = "ta-row";
         const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = acc.includes(u.email);
-        cb.onchange = ()=>{ const L = cs.tabAccess[k]; if(cb.checked){ if(!L.includes(u.email)) L.push(u.email); } else cs.tabAccess[k] = L.filter(e=> e!==u.email); persistSpace(ssRef); renderAll(); };
+        cb.onchange = ()=>{ cs.tabAccess = cs.tabAccess || {}; if(!Array.isArray(cs.tabAccess[k])) cs.tabAccess[k] = []; const L = cs.tabAccess[k]; if(cb.checked){ if(!L.includes(u.email)) L.push(u.email); } else cs.tabAccess[k] = L.filter(e=> e!==u.email); persistSpace(ssRef); renderAll(); };
         const nm = document.createElement("span"); nm.textContent = userDisplayName(u);
         const em = document.createElement("small"); em.textContent = u.email;
         r.append(cb, nm, em); list.appendChild(r);
@@ -14301,6 +14313,28 @@ function mktTalksPane(mk){
     /* the built-in columns: { <key>: { name, hidden, options } } — renamed, hidden, their choices */
     getBase: ()=> mk.talkBase || {},
     saveBase: cfg=>{ mk.talkBase = cfg; pushAll(); },
+  });
+}
+/* the ✅ To-do tab (Marketing): marketing-todo.js. Only the people chosen in 👁 Tab access see it (TAB_PRIVATE). */
+function mktTodoPane(mk){
+  if(!window.MTD){ $("content").textContent = "Couldn't load the To-do board — refresh the page."; return; }
+  const host = document.createElement("div"); $("content").appendChild(host);
+  /* who can see this tab: the chosen people, plus Owners, Admins, heads and space admins */
+  const sees = u=>{
+    if(u.super || roleRank(roleOf(u, TEAM)) <= roleRank("admin") || isSpaceHead(u, csRef(mk)) || spaceRoleOf(u, csRef(mk))==="admin") return true;
+    const acc = tabAccOf(mk, "todo"); return !Array.isArray(acc) || acc.includes(u.email);
+  };
+  MTD.render(host, mk, {
+    save: ()=> pushAll(),
+    toast: toast,
+    me: ()=>{ const u = currentUser(); return u ? { email:u.email, name:userDisplayName(u) } : null; },
+    people: ()=> USERS.filter(u=> (u.super || (u.teams && u.teams[TEAM])) && sees(u))
+      .map(u=> ({ email:u.email, name:userDisplayName(u), color:userAvatarColor(u) }))
+      .sort((a,b)=> a.name.localeCompare(b.name)),
+    canEdit: ()=> canInSpace("editor", csRef(mk)) || Array.isArray(tabAccOf(mk, "todo")) && (tabAccOf(mk, "todo")||[]).includes((currentUser()||{}).email),
+    canManage: ()=> canInSpace("admin", csRef(mk)),
+    openAccess: ()=>{ openSpaceSettings(csRef(mk)); ssTab = "tabs"; drawSpaceSettings(); },
+    accessLabel: ()=>{ const acc = tabAccOf(mk, "todo"); return !Array.isArray(acc) ? "Everyone in " + mk.name : acc.length ? acc.length + " chosen + admins & heads" : "Only admins & heads so far"; },
   });
 }
 /* 👥 who an agreement is on: a button showing the names; editors tick people from the team */
@@ -19488,7 +19522,7 @@ function renderContentDisc(){
   if(cs.type==="marketing"){
     tabFix(cs);
     if(!tabAllowed(cs, discView)) return;   /* tabGate says why */   /* only the Summary is open to you: it's shown instead */
-    return discView==="agreement" ? mktAgreementPane(cs) : discView==="messaging" ? mktMessagingPane(cs) : discView==="talks" ? mktTalksPane(cs) : mktTimelinePane(cs);
+    return discView==="agreement" ? mktAgreementPane(cs) : discView==="messaging" ? mktMessagingPane(cs) : discView==="talks" ? mktTalksPane(cs) : discView==="todo" ? mktTodoPane(cs) : mktTimelinePane(cs);
   }
   if(cs.type==="procdept"){
     if(!canViewSpace(csRef(cs))) return procRequestPane(cs);
