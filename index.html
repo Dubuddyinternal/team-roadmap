@@ -8688,6 +8688,7 @@ const ICONS = {
   down:'<svg viewBox="0 0 24 24"><path d="M12 5v14M19 12l-7 7-7-7"/></svg>',
   backlog:'<svg viewBox="0 0 24 24"><path d="M12 3v11M7 9l5 5 5-5M4 15v5h16v-5"/></svg>',
   comment:'<svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',
+  sprint:'<svg viewBox="0 0 24 24"><path d="M4 12h14M13 6l6 6-6 6"/><path d="M4 5v14"/></svg>',
 };
 /* Move an item up/down within its own list. Returns the two buttons, each
    disabled (dimmed, unclickable) at the ends so nothing can fall off the list. */
@@ -13353,7 +13354,7 @@ function devTeamMenuItems(space){
 }
 /* ＋ New sprint for a dev team (the team on screen when none is given) — from the team's ⋯ menu,
    the engineering space's ⋯ menu, or the ＋ New sprint button at the end of the board's tabs */
-function devNewSprint(space){
+function devNewSprint(space, onCreated){
   space = space || DEV.spaces.find(s=> s.id===currentSpace()) || (devHostCs() && devTeamsOf(devHostCs())[0]) || DEV.spaces[0];
   if(!space){ toast("Make a dev team first (\uFF0B New dev team)"); return; }
   if(!editMode){ toast("You need edit rights in this space to start a sprint"); return; }
@@ -13362,9 +13363,31 @@ function devNewSprint(space){
     if(v.start) sp.start = v.start;
     if(v.deadline) sp.end = v.deadline;
     if(v.assignee) sp.owner = v.assignee;
-    DEV.sprints.push(sp); view = "dev"; devSpace = space.id; devSprint = sp.id; devView = "board"; paneTab = "work";
+    DEV.sprints.push(sp);
+    if(onCreated){ onCreated(sp); return; }   /* made while moving cards: stay where you are */
+    view = "dev"; devSpace = space.id; devSprint = sp.id; devView = "board"; paneTab = "work";
     saveDev(); toast("Sprint created \u2014 pull cards in from the Backlog tab");
   }, DEV_SPRINT_DLG);
+}
+/* ➜ move cards straight from one sprint into another (an open sprint of the same team, or a new one).
+   They keep their column — work in progress stays in progress — and their sub-tasks and comments. */
+function devMoveToSprint(cards, fromSp){
+  cards = (cards || []).filter(Boolean);
+  if(!cards.length){ toast("Nothing to move"); return; }
+  const team = cards[0].space;
+  const targets = DEV.sprints.filter(x=> x.space===team && !x.completed && x.id!==(fromSp ? fromSp.id : cards[0].sprint));
+  const what = cards.length===1 ? "\u201C"+cards[0].title+"\u201D" : cards.length+" cards";
+  const move = sp=>{
+    cards.forEach(c=>{ c.sprint = sp.id; });
+    saveDev(); toast("Moved "+what+" to "+sp.name);
+  };
+  const NEW = "__new__";
+  const opts = targets.map(x=> ({label:"\u2192 "+x.name+(x.start||x.end ? "  \u00B7  "+(x.start||"?")+" \u2192 "+(x.end||"?") : ""), value:x.id}))
+    .concat([{label:"\uFF0B New sprint\u2026", value:NEW}]);
+  openChoice("Move "+what+" to which sprint?", opts, sid=>{
+    if(sid===NEW){ devNewSprint(DEV.spaces.find(x=> x.id===team), move); return; }
+    const sp = DEV.sprints.find(x=> x.id===sid); if(sp) move(sp);
+  });
 }
 // the sprint dialog: name, dates and its owner (who's answerable for it)
 const DEV_SPRINT_DLG = {hideExtras:true, dates:true, assignee:true, assigneeLabel:"Sprint owner (optional)"};
@@ -14468,7 +14491,8 @@ function devCardOpts(sprintId){
     onMove: saveDev,
     colLabels: { review: "In review by "+DEV_REVIEWER_NAME.split(" ")[0] },   // everything in review waits on Sumit (devAutoReviewer)
     cardExtras: c => [devTypeChip(c), devQaChip(c), devEpicChip(c), devSubChip(c), originChip(c), reviewerChip(c), commentChip(c, ()=>saveDev())],
-    extraActs: c => [c.col!=="done" && actBtn("backlog","Send to backlog",false, ()=>{ c.sprint = null; c.col = "todo"; saveDev(); toast("\u201C"+c.title+"\u201D sent to the backlog"); })],
+    extraActs: c => [c.sprint && c.col!=="done" && actBtn("sprint","Move to another sprint",false, ()=> devMoveToSprint([c])),
+      c.col!=="done" && actBtn("backlog","Send to backlog",false, ()=>{ c.sprint = null; c.col = "todo"; saveDev(); toast("\u201C"+c.title+"\u201D sent to the backlog"); })],
     onEdit: c => openDialog("Edit card", c, v=>{
       applyFields(c, v);
       applyCardFields(c, v);
@@ -14633,6 +14657,14 @@ function renderContentDev(){
       const spx = document.createElement("span"); spx.className = "spacer"; row.appendChild(spx);
       const btn = document.createElement("button");
       btn.className = "tool";
+      const left = spCards.filter(c=> c.col!=="done");
+      if(left.length){
+        const mvb = document.createElement("button"); mvb.className = "tool";
+        mvb.textContent = "\u2192 Move " + left.length + " unfinished to\u2026";
+        mvb.title = "Pass the cards not done yet (To do, In progress, In review) straight to another sprint — this sprint stays open";
+        mvb.onclick = ()=> devMoveToSprint(left, sp);
+        row.appendChild(mvb);
+      }
       btn.textContent = "\u2713 Complete sprint";
       btn.onclick = ()=> devCompleteSprint(sp, spCards);
       row.appendChild(btn);
