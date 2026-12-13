@@ -1,9 +1,21 @@
 # Workshops: handover notes
 
-A **WORKSHOPS** section in the sidebar, under Spaces. A team runs a timed sticky-note brainstorm together on one board. Two templates:
+A **WORKSHOPS** section in the sidebar, under Spaces. A team runs a timed sticky-note brainstorm together on one board. Four templates:
 
 - **Brand & Marketing Workshop**: a welcome, 6 rounds and a dot vote, 80 minutes in all.
 - **How to increase revenue**: a welcome, then **Marketing** and **Product**, each with three boxes (What can be done · What's already done · What's in process), then **Top ideas to act on** (top 3 in marketing, top 3 in product). 45 minutes.
+- **Setting our OKRs**: look back, objectives, dot vote, key results, initiatives, final OKRs and owners. 75 minutes.
+- **15 days OKR workshop**: starts with only a welcome. The facilitator adds departments one by one from the workshop page (see below).
+
+## Departments (15 days OKR workshop)
+
+| Where | What |
+|---|---|
+| Workshop page → **＋ Add department** (the big dashed box under the last round, and the **＋ Department** chip next to the round chips) | Facilitator only. Type a name or click a suggestion (Marketing, Product, Engineering… plus your spaces' names), set the minutes (15 by default). It goes at the end of the board and reaches everyone live. |
+| Each department | Four boxes: **What worked** · **What didn't work** · **What we'll do next quarter** · **✅ Yes, we're doing this**. Everyone adds cards and 👍 votes; the ✅ button on a card moves it into the last box. Departments are numbered on screen (1 · Marketing, 2 · Product…). |
+| **⋯** on a department's title | Rename (the box prompts follow the new name), change minutes, or remove it with its cards. Removing one renumbers the rest and keeps the timer on the right round. |
+
+How it's stored: a department is a round with `kind:"dept"` in `workshops.rounds` plus its four `workshop_sections`. The welcome round carries `adds:"dept"`, which is what shows the ＋ button (so it stays even if every department is removed). No new SQL is needed; `supabase/stage26g_department_okr_workshop.sql` only puts the template in the database too (optional). In `workshop.js`: `DEPT_WS`, `openAddDept`, `addDept`, `deptMenu`, `removeDept`, `roundTitle`.
 
 This is **phase 1** of the spec (*Brand Workshop tab for DU Buddy spaces*, 6 Dec 2026): run a workshop.
 
@@ -73,7 +85,7 @@ The spec says "the creator, or a **space** admin". Space roles live in the app's
 | Board, notes, timer, live sync, New workshop dialog | `workshop.js` (`window.WK`), drawn in a shadow root |
 | Sidebar section, routing, View all, boot | `index.html`: search for `workshopSidebar`, `workshopOpts`, `renderContentWorkshop`, `view==="workshop"` |
 | Database | `supabase/stage26c_workshop_reveal.sql`: `workshops.show_all`, the notes read rule, the new-facilitator check. `supabase/stage26b_workshop_participants.sql`: `workshops.audience`, `workshop_participants`, `workshop_invite()` (the 🔔, `ref` = `wk:<id>`, opened by `notifications.js`). `supabase/stage26a_workshops.sql`: `workshop_templates`, `workshops`, `workshop_sections`, `workshop_notes`, `workshop_votes`, `workshop_timer`, their rules, Realtime, and the Brand & Marketing template |
-| The templates | In the SQL (Brand: row id `7b1c2a4e-…b001` in stage26a; Revenue: `…b002` in stage26d; shared by every team) and as copies at the top of `workshop.js` (`BRAND`, `REVENUE`), used when the table can't be read or the row isn't there. Keep them in step. |
+| The templates | In the SQL (Brand: row id `7b1c2a4e-…b001` in stage26a; Revenue: `…b002` in stage26d; OKRs: `…b003` in stage26e; 15 days OKR: `…b004` in stage26g; shared by every team) and as copies at the top of `workshop.js` (`BRAND`, `REVENUE`, `OKRS_WS`, `DEPT_WS`), used when the table can't be read or the row isn't there. Keep them in step. |
 
 Templates are copied into a workshop when it starts (`workshops.rounds` and `workshop_sections`), so editing a template never changes a past session.
 

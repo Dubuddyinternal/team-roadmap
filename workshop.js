@@ -204,6 +204,36 @@ const OKRS_WS = {
     }
   ]
 };
+/* Fourth template: a department-by-department OKR review. It starts with only the
+   welcome; the facilitator adds each department from the workshop page (＋ Add department),
+   and every department gets the same boxes. Also a row in stage26g_department_okr_workshop.sql.
+   A round with kind "dept" is a department; adds:"dept" on the welcome keeps the ＋ button
+   even when every department has been removed. */
+const DEPT_COLS = (d)=> [
+  {title:"What worked", prompt:"What went well in "+d+" this quarter? What made it work?"},
+  {title:"What didn't work", prompt:"What fell short in "+d+", or got in the way? Be honest."},
+  {title:"What we'll do next quarter", prompt:"Everyone: what should "+d+" do next quarter? One idea per note, then 👍 vote for the best."}];
+const DEPT_MIN = 15;
+const DEPT_SUGGEST = ["Marketing","Product","Engineering","Content","Sales","Operations","Student success","HR","Finance","Design"];
+const DEPT_WS = {
+  id: "7b1c2a4e-0d5f-4c1a-9a51-b4a7e0c0b004",
+  name: "15 days OKR workshop",
+  description: "Department by department: what worked, what didn't, and what we'll do next quarter, with 👍 votes on every card. Add each department (Marketing, Product, …) from the workshop page with ＋ Add department.",
+  rounds: [
+    {title:"Welcome", minutes:5, adds:"dept", note:"One department at a time: what worked, what didn't work, and what we'll do next quarter. Then everyone 👍 votes, and the winning cards go into “✅ Yes, we're doing this”.", sections:[]},
+  ],
+};
+function deptRound(name, minutes){ return { title:name, minutes:minutes || DEPT_MIN, note:"", kind:"dept" }; }
+function deptSections(name){ return DEPT_COLS(name).concat([DOING]); }
+function hasDepts(){ return !!W && (W.rounds || []).some(r=> r && (r.kind === "dept" || r.adds === "dept")); }
+function isDept(i){ const r = ((W && W.rounds) || [])[i]; return !!r && r.kind === "dept"; }
+/* departments are numbered on screen, so removing one renumbers the rest */
+function roundTitle(i){
+  const rs = (W && W.rounds) || [], r = rs[i] || {};
+  if(r.kind !== "dept") return r.title || "";
+  let n = 0; for(let k = 0; k <= i; k++) if(rs[k] && rs[k].kind === "dept") n++;
+  return n + " · " + r.title;
+}
 const HOW = "The facilitator starts the timer. Everyone writes silently, one idea per note. When the timer ends, each person shares their notes in under a minute.";
 const SIDEBAR_CAP = 5;
 const TYPING_TTL = 4500;     // a "typing" mark fades this long after the last keystroke we heard about
@@ -616,6 +646,128 @@ async function addDoing(round){
   const r = await supa().from("workshop_sections").insert(row);
   if(r.error){ SECTIONS = SECTIONS.filter(x=> x !== row); draw(); toast("Box not added: " + dbErr(r.error)); }
 }
+/* ---------- departments (the "15 days OKR workshop"): the facilitator adds them one by one ---------- */
+function openAddDept(){
+  if(!W || !isFac() || closed()){ toast("Only the facilitator can add a department."); return; }
+  mountDlg();
+  const box = DR.getElementById("dlg");
+  const have = (W.rounds || []).filter(r=> r.kind === "dept").map(r=> String(r.title).toLowerCase());
+  const spaces = ((OPT.spaces && OPT.spaces()) || []).map(x=> String(x.name || "").replace(/\s*(space|team)\s*$/i, "").trim()).filter(Boolean);
+  const sugg = DEPT_SUGGEST.concat(spaces).filter((x,k,a)=> a.findIndex(y=> y.toLowerCase() === x.toLowerCase()) === k && !have.includes(x.toLowerCase())).slice(0, 14);
+  box.innerHTML = '<h3>＋ Add department</h3>'
+    + '<label>Department<input id="d-name" maxlength="60" placeholder="e.g. Marketing"></label>'
+    + (sugg.length ? '<div class="dsug">' + sugg.map(x=> '<button type="button" class="chip" data-s="'+esc(x)+'">'+esc(x)+'</button>').join("") + '</div>' : '')
+    + '<label>Minutes<input id="d-min" type="number" min="1" max="120" value="'+DEPT_MIN+'"></label>'
+    + '<div class="tdesc">Its boxes: <b>What worked</b> · <b>What didn\'t work</b> · <b>What we\'ll do next quarter</b> · <b>'+esc(DOING.title)+'</b>. Everyone can add cards and 👍 vote. It goes at the end of the board, and everyone sees it straight away.</div>'
+    + '<div class="dlg-f"><button class="hb" id="d-cancel">Cancel</button><button class="tb pri" id="d-go">Add department</button></div>';
+  const name = DR.getElementById("d-name");
+  box.querySelectorAll("[data-s]").forEach(b=> b.onclick = ()=>{ name.value = b.dataset.s; name.focus(); });
+  DR.getElementById("d-cancel").onclick = closeDlg;
+  const go = async ()=>{
+    const v = name.value.trim().replace(/\s+/g, " ");
+    if(!v){ name.focus(); return; }
+    if(have.includes(v.toLowerCase())){ toast("“" + v + "” is already on the board."); name.focus(); return; }
+    const btn = DR.getElementById("d-go");
+    btn.disabled = true; btn.textContent = "Adding…";
+    const ok = await addDept(v, Math.max(1, Math.min(120, Math.round(Number(DR.getElementById("d-min").value) || DEPT_MIN))));
+    if(ok) closeDlg(); else if(DR){ btn.disabled = false; btn.textContent = "Add department"; }
+  };
+  DR.getElementById("d-go").onclick = go;
+  name.addEventListener("keydown", e=>{ if(e.key === "Enter"){ e.preventDefault(); go(); } });
+  setTimeout(()=> name.focus(), 30);
+}
+async function addDept(name, minutes){
+  const sb = supa();
+  if(!sb || !W) return false;
+  const i = (W.rounds || []).length;
+  const secs = deptSections(name).map((x, j)=> ({ id:uuid(), workshop_id:W.id, round_index:i, order:j, title:x.title, prompt:x.prompt || "", highlight:!!x.highlight, tag_options:x.tags || [] }));
+  /* the boxes first (nobody sees them until the round exists), then the round */
+  const r1 = await sb.from("workshop_sections").insert(secs);
+  if(r1.error){ toast("Department not added: " + dbErr(r1.error)); return false; }
+  const rounds = (W.rounds || []).concat([deptRound(name, minutes)]);
+  const r2 = await sb.from("workshops").update({ rounds }).eq("id", W.id);
+  if(r2.error){
+    await sb.from("workshop_sections").delete().in("id", secs.map(x=> x.id));
+    toast("Department not added: " + dbErr(r2.error));
+    return false;
+  }
+  W.rounds = rounds;
+  secs.forEach(x=>{ if(!SECTIONS.some(y=> y.id === x.id)) SECTIONS.push(x); });
+  draw();
+  toast("＋ " + name + " added. Everyone can write in it now.");
+  setTimeout(()=> scrollToRound(i), 60);
+  return true;
+}
+function deptMenu(i, el){
+  if(!isDept(i) || !isFac() || closed()) return;
+  const items = [
+    { label:"✏️ Rename department", onClick:()=> renameDept(i) },
+    { label:"⏱ Change minutes", onClick:()=> deptMinutes(i) },
+    { label:"🗑 Remove department", danger:true, onClick:()=> removeDept(i) },
+  ];
+  if(OPT.menu) OPT.menu(el, items);
+  else { const ch = prompt("Type 1 to rename, 2 to change minutes, 3 to remove"); if(ch === "1") renameDept(i); else if(ch === "2") deptMinutes(i); else if(ch === "3") removeDept(i); }
+}
+async function saveRounds(rounds, what){
+  const old = W.rounds;
+  W.rounds = rounds; draw();
+  const r = await supa().from("workshops").update({ rounds }).eq("id", W.id);
+  if(r.error){ W.rounds = old; draw(); toast(what + " not saved: " + dbErr(r.error)); return false; }
+  return true;
+}
+async function renameDept(i){
+  const r = (W.rounds || [])[i];
+  const v = prompt("Department name", r.title);
+  if(v == null || !v.trim() || v.trim() === r.title) return;
+  const name = v.trim().replace(/\s+/g, " ");
+  const rounds = W.rounds.map((x, k)=> k === i ? Object.assign({}, x, { title:name }) : x);
+  if(!(await saveRounds(rounds, "Name"))) return;
+  /* the box prompts name the department: keep them in step (the titles stay the same) */
+  const want = DEPT_COLS(name);
+  sectionsOf(i).forEach(sc=>{
+    const k = DEPT_COLS(r.title).findIndex(c=> c.title === sc.title && c.prompt === sc.prompt);
+    if(k < 0) return;
+    sc.prompt = want[k].prompt;
+    supa().from("workshop_sections").update({ prompt:sc.prompt }).eq("id", sc.id).then(()=>{});
+  });
+  draw();
+}
+async function deptMinutes(i){
+  const r = (W.rounds || [])[i];
+  const v = prompt("Minutes for " + r.title, r.minutes);
+  const m = Math.round(Number(v));
+  if(v == null || !(m >= 1 && m <= 120) || m === r.minutes) return;
+  const before = Math.round((Number(r.minutes) || 0) * 60);
+  const rounds = W.rounds.map((x, k)=> k === i ? Object.assign({}, x, { minutes:m }) : x);
+  if(!(await saveRounds(rounds, "Minutes"))) return;
+  /* a round that hasn't started yet shows the new time */
+  if(TIMER && TIMER.round_index === i && !TIMER.ends_at && Number(TIMER.remaining_seconds) === before) writeTimer({ remaining_seconds:m * 60 });
+}
+async function removeDept(i){
+  const r = (W.rounds || [])[i];
+  const ids = sectionsOf(i).map(x=> x.id);
+  const n = NOTES.filter(x=> ids.includes(x.section_id) && String(x.text || "").trim()).length;
+  if(!confirm("Remove “" + r.title + "”" + (n ? " and its " + n + " card" + (n === 1 ? "" : "s") : "") + "? This can't be undone.")) return;
+  const sb = supa(), id = W.id;
+  const rd = await sb.from("workshop_sections").delete().eq("workshop_id", id).eq("round_index", i);
+  if(rd.error){ toast("Not removed: " + dbErr(rd.error)); return; }
+  /* the rounds after it move up one */
+  const last = (W.rounds || []).length - 1;
+  for(let k = i + 1; k <= last; k++){
+    const ru = await sb.from("workshop_sections").update({ round_index:k - 1 }).eq("workshop_id", id).eq("round_index", k);
+    if(ru.error){ toast("Partly removed: " + dbErr(ru.error) + ". Refresh the page."); break; }
+  }
+  const rounds = W.rounds.filter((_, k)=> k !== i);
+  const ok = await saveRounds(rounds, "Removal");
+  SECTIONS = SECTIONS.filter(x=> x.round_index !== i).map(x=> x.round_index > i ? Object.assign({}, x, { round_index:x.round_index - 1 }) : x);
+  NOTES = NOTES.filter(x=> !ids.includes(x.section_id));
+  const t = timerNow();
+  if(t.round === i){ const ni = Math.max(0, Math.min(i, rounds.length - 1)); writeTimer({ round_index:ni, ends_at:null, running:false, remaining_seconds:Math.round(((rounds[ni] || {}).minutes || 0) * 60) }); }
+  else if(t.round > i) writeTimer({ round_index:t.round - 1 });
+  draw();
+  if(ok) toast("“" + r.title + "” removed.");
+  refreshSoon();
+}
 function sectionsOf(i){ return SECTIONS.filter(s=> s.round_index === i).sort((a,b)=> a.order - b.order); }
 function sectionById(id){ return SECTIONS.find(s=> s.id === id) || null; }
 
@@ -765,8 +917,9 @@ function drawBoard(){
   h += '<div class="bar" id="bar"><div class="chips">';
   rounds.forEach((r,i)=>{
     h += '<button class="chip" data-round="'+i+'" title="'+(fac ? "Make this the active round" : "Go to this round")+'">'
-       + '<span class="cn">'+esc(r.title)+'</span><span class="cm">'+esc(r.minutes)+'′</span></button>';
+       + '<span class="cn">'+esc(roundTitle(i))+'</span><span class="cm">'+esc(r.minutes)+'′</span></button>';
   });
+  if(hasDepts() && fac && !closed()) h += '<button class="chip add-dchip" data-adddept title="Add a department: what worked, what didn\'t, next quarter">＋ Department</button>';
   h += '</div><div class="timer" id="timer"><div class="tv" id="tv">0:00</div><div class="tl" id="tl"></div>';
   if(fac && !closed()){
     h += '<div class="tc"><button class="tb pri" data-t="toggle" id="tgo">Start</button><button class="tb" data-t="plus">+1 min</button><button class="tb" data-t="reset">Reset</button></div>';
@@ -775,7 +928,9 @@ function drawBoard(){
   h += '<div class="rounds">';
   rounds.forEach((r,i)=>{
     const secs = sectionsOf(i);
-    h += '<section class="round" data-r="'+i+'" id="r-'+i+'"><div class="rh"><span class="rt">'+esc(r.title)+'</span><span class="rm">'+esc(r.minutes)+' min</span></div>';
+    h += '<section class="round" data-r="'+i+'" id="r-'+i+'"><div class="rh"><span class="rt">'+esc(roundTitle(i))+'</span><span class="rm">'+esc(r.minutes)+' min</span>'
+       + (isDept(i) && fac && !closed() ? '<span class="sp1"></span><button class="hb sm" data-dept="'+i+'" title="Rename, change minutes or remove this department">⋯</button>' : '')
+       + '</div>';
     if(!secs.length){
       h += '<div class="rnote"><b>'+esc(r.note || "")+'</b>';
       if(i === 0) h += '<p>'+esc(HOW)+'</p><p class="sub">Add a note in any box with <b>＋ Add note</b>, or double-click an empty spot. Drag notes to move them. You can edit or delete your own; the facilitator can change any.</p>';
@@ -796,6 +951,10 @@ function drawBoard(){
     }
     h += '</section>';
   });
+  if(hasDepts()){
+    if(fac && !closed()) h += '<button class="add-dept" data-adddept><b>＋ Add department</b><span>'+(rounds.some(r=> r.kind === "dept") ? "Next one, e.g. " + DEPT_SUGGEST.filter(x=> !rounds.some(r=> r.kind === "dept" && String(r.title).toLowerCase() === x.toLowerCase())).slice(0, 3).join(", ") + "…" : "Start with the first one, e.g. Marketing")+' · each gets What worked · What didn\'t work · What we\'ll do next quarter · ✅ Yes, we\'re doing this</span></button>';
+    else if(!rounds.some(r=> r.kind === "dept")) h += '<div class="rnote"><p class="sub">No departments yet. The facilitator adds them one by one.</p></div>';
+  }
   h += '</div>';
   page.innerHTML = h;
   drawHead();
@@ -972,7 +1131,7 @@ function drawTimer(){
   tv.textContent = fmt(s.left);
   box.classList.toggle("up", !!s.up);
   box.classList.toggle("run", s.running && !s.up);
-  tl.textContent = s.up ? "Time's up! Share out." : (r.title || "") + (s.running ? " · running" : TIMER && TIMER.remaining_seconds !== preset(s.round) ? " · paused" : "");
+  tl.textContent = s.up ? "Time's up! Share out." : roundTitle(s.round) + (s.running ? " · running" : TIMER && TIMER.remaining_seconds !== preset(s.round) ? " · paused" : "");
   const go = R.getElementById("tgo");
   if(go) go.textContent = s.running && !s.up ? "Pause" : "Start";
   /* the chime: once per run, only if we saw it reach zero */
@@ -1012,6 +1171,9 @@ function wire(){
     if(chip){ const i = Number(chip.dataset.round); if(isFac() && !closed() && i !== timerNow().round) pickRound(i); else scrollToRound(i); return; }
     const add = t.closest("[data-add]");
     if(add){ addNote(add.dataset.add); return; }
+    if(t.closest("[data-adddept]")){ openAddDept(); return; }
+    const dm = t.closest("[data-dept]");
+    if(dm){ deptMenu(Number(dm.dataset.dept), dm); return; }
     const ad = t.closest("[data-doing]");
     if(ad){ addDoing(Number(ad.dataset.doing)); return; }
     const note = t.closest(".note");
@@ -1158,10 +1320,11 @@ async function loadTemplates(){
   }
   /* the built-in templates always come from this file, so a change here reaches everyone
      even where the database still holds an older copy of the same template */
-  list = list.filter(t=> t.id !== BRAND.id && t.id !== REVENUE.id && t.id !== OKRS_WS.id);
+  list = list.filter(t=> t.id !== BRAND.id && t.id !== REVENUE.id && t.id !== OKRS_WS.id && t.id !== DEPT_WS.id);
   list.unshift(BRAND);
   list.splice(1, 0, REVENUE);
-  if(!list.some(t=> t.id === OKRS_WS.id)) list.splice(2, 0, OKRS_WS);
+  list.splice(2, 0, OKRS_WS);
+  list.splice(3, 0, DEPT_WS);
   TEMPLATES = list;
   return list;
 }
@@ -1231,7 +1394,7 @@ async function createWorkshop(o){
   const sb = supa();
   if(!sb){ toast("Not connected to the database."); return null; }
   const id = uuid();
-  const rounds = o.template.rounds.map(r=> ({ title:r.title, minutes:Number(r.minutes) || 0, note:r.note || "" }));
+  const rounds = o.template.rounds.map(r=> Object.assign({ title:r.title, minutes:Number(r.minutes) || 0, note:r.note || "" }, r.kind ? { kind:r.kind } : {}, r.adds ? { adds:r.adds } : {}));
   const w = { id, team_slug:OPT.team, space_id:o.space_id, template_id:o.template.id, title:o.title, run_on:o.run_on, facilitator_id:myId(), status:"live", rounds, audience:o.audience || "team", show_all:o.show_all !== false };
   let r = await sb.from("workshops").insert(w);
   if(r.error && /template_id|foreign key/i.test(r.error.message || "")){ w.template_id = null; r = await sb.from("workshops").insert(w); }
@@ -1383,7 +1546,7 @@ function openResponses(){
     let lastRound = -1;
     mine.forEach(n=>{
       const s = sectionById(n.section_id) || {};
-      if(s.round_index !== lastRound){ lastRound = s.round_index; h += '<div class="rr">'+esc(((W.rounds || [])[s.round_index] || {}).title || "")+'</div>'; }
+      if(s.round_index !== lastRound){ lastRound = s.round_index; h += '<div class="rr">'+esc(roundTitle(s.round_index))+'</div>'; }
       h += '<div class="rn"><span class="rs">'+esc(s.title || "")+'</span><span class="rt2">'+esc(n.text)+'</span>'
         + ((n.tags || []).length ? '<span class="tag on t-'+esc(n.tags[0].replace(/[^a-z]/gi,"").toLowerCase())+'">'+esc(n.tags.join(", "))+'</span>' : '') + '</div>';
     });
@@ -1400,7 +1563,7 @@ function downloadCsv(){
   const rows = [["Person","Round","Section","Note","Tags","Written at"]];
   orderedNotes(NOTES.filter(n=> String(n.text || "").trim())).forEach(n=>{
     const s = sectionById(n.section_id) || {};
-    rows.push([person(n.author_id).name, ((W.rounds || [])[s.round_index] || {}).title || "", s.title || "", n.text, (n.tags || []).join(", "), n.created_at ? new Date(n.created_at).toLocaleString("en-GB") : ""]);
+    rows.push([person(n.author_id).name, roundTitle(s.round_index), s.title || "", n.text, (n.tags || []).join(", "), n.created_at ? new Date(n.created_at).toLocaleString("en-GB") : ""]);
   });
   const blob = new Blob(["\ufeff" + rows.map(r=> r.map(q).join(",")).join("\r\n")], { type:"text/csv;charset=utf-8" });
   const a = document.createElement("a");
@@ -1477,6 +1640,15 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
 .mv:hover{opacity:1;border-color:#4C9A5A}
 .add-doing{margin-top:10px;border:1.5px dashed #9CCFA6;background:#F6FCF7;color:#2F7A3D;border-radius:10px;padding:9px 14px;font-weight:700;font-size:13px;cursor:pointer;width:100%}
 .add-doing:hover{border-color:#4C9A5A}
+.add-dept{display:flex;flex-direction:column;align-items:center;gap:4px;width:100%;margin-top:4px;border:2px dashed var(--brand);background:#FFF7F2;color:var(--brand);border-radius:14px;padding:18px 16px;cursor:pointer;font:inherit;text-align:center}
+.add-dept b{font-size:16px}
+.add-dept span{font-size:12.5px;color:var(--muted)}
+.add-dept:hover{background:#FFEFE5}
+.chip.add-dchip{border-style:dashed;border-color:var(--brand);color:var(--brand);background:#FFF7F2;cursor:pointer}
+.hb.sm{padding:2px 10px;font-size:13px;line-height:1.4}
+.dsug{display:flex;flex-wrap:wrap;gap:6px;margin-top:-4px}
+.dsug .chip{cursor:pointer}
+.dsug .chip:hover{border-color:var(--brand);color:var(--brand)}
 .secs.n1{grid-template-columns:1fr}
 .secs.n2{grid-template-columns:repeat(2,minmax(0,1fr))}
 .secs.n3{grid-template-columns:repeat(3,minmax(0,1fr))}
