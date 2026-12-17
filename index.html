@@ -14188,7 +14188,7 @@ function mktAgreementPane(mk){
   wrap.appendChild(block);
 }
 /* the 💬 Our messaging tab: what the team says about us, so everyone stays aligned.
-   mk.messaging = { who:[line], pillars:[{ id, name, about, channels:[channel] }], rivals:[{ id, name, claims:[their claim], lines:[our claim against them] }] } — saved with the space, like Our agreement.
+   mk.messaging = { who:[line], strengths:[{ id, name, lines:[how we convey it] }], pillars:[{ id, name, about, channels:[channel] }], rivals:[{ id, name, claims:[their claim], lines:[our claim against them] }] } — saved with the space, like Our agreement.
    Heads and editors change it; everyone else reads it and can copy a line. */
 const MSG_CHANNELS = ["Instagram","YouTube","YouTube Shorts","WhatsApp","Telegram","App","Website / Blog","Email","LinkedIn","X (Twitter)","Facebook","SMS"];
 function mktMessaging(mk){
@@ -14196,6 +14196,8 @@ function mktMessaging(mk){
     rivals:[{ id:"rv-books", name:"Books", claims:[], lines:[] }, { id:"rv-coaching", name:"Coaching", claims:[], lines:[] }] };
   mk.messaging.who = mk.messaging.who || []; mk.messaging.rivals = mk.messaging.rivals || [];
   mk.messaging.rivals.forEach(r=>{ r.claims = r.claims || []; r.lines = r.lines || []; });
+  mk.messaging.strengths = mk.messaging.strengths || [];   /* 💎 what we know about our product: [{ id, name, lines:[how we convey it to users] }] */
+  mk.messaging.strengths.forEach(st=>{ st.lines = st.lines || []; });
   mk.messaging.pillars = mk.messaging.pillars || [];   /* 🧱 content pillars: [{ id, name, about, channels:[name] }] */   /* claims: what they say; lines: our claims against them */
   return mk.messaging;
 }
@@ -14205,7 +14207,7 @@ function mktMessagingPane(mk){
   const el = (t, c, txt)=>{ const e = document.createElement(t); if(c) e.className = c; if(txt!=null) e.textContent = txt; return e; };
   const block = el("section", "module-block");
   const head = el("div", "module-head"); head.appendChild(el("h2", "", "💬 Our messaging")); block.appendChild(head);
-  const intro = el("div", "hint", "What we say about ourselves, and our answer to each competitor — so everyone in the team uses the same lines in posts, calls and ads."
+  const intro = el("div", "hint", "What we say about ourselves, our strengths and how we put them across, and our answer to each competitor — so everyone in the team uses the same lines in posts, calls and ads."
     + (editMode ? "" : " Click 📋 to copy a line."));
   intro.style.margin = "0 0 12px"; block.appendChild(intro);
   const body = el("div"); block.appendChild(body);
@@ -14239,6 +14241,29 @@ function mktMessagingPane(mk){
     who.appendChild(lines(D.who, "No lines yet."));
     if(editMode) who.appendChild(addBtn("＋ Add a line", ()=>{ D.who.push(""); draw(); focusLast(".msg-sec:first-child textarea"); }));
     body.appendChild(who);
+    /* 💎 our strengths: what we know about our product, and the pointers we use to put each one across to users */
+    const sg = el("div", "msg-sec");
+    sg.append(el("h3", "", "💎 Our strengths"), el("div", "hint", "What we know about our product. Under each strength: the pointers we use to convey it to users."));
+    const sgrid = el("div", "msg-rivals");
+    if(!D.strengths.length && !editMode) sgrid.appendChild(el("div", "msg-none", "No strengths yet."));
+    D.strengths.forEach((st, i)=>{
+      const card = el("div", "msg-rival msg-strength"); card.dataset.st = st.id;
+      const h = el("div", "msg-rhead");
+      if(editMode){
+        const nm = el("input"); nm.value = st.name; nm.placeholder = "Strength, e.g. Every PYQ with solutions"; nm.maxLength = 120; nm.oninput = ()=>{ st.name = nm.value; };
+        const x = el("button", "rml-mini", "×"); x.title = "Remove this strength"; x.style.opacity = "1";
+        x.onclick = ()=>{ if(st.lines.some(l=> l.trim()) && !confirm("Remove " + (st.name || "this strength") + " and its pointers?")) return; D.strengths.splice(i, 1); draw(); };
+        h.append(nm, x);
+      } else h.appendChild(el("b", "", st.name));
+      card.appendChild(h);
+      card.appendChild(el("div", "msg-sub", "📢 How we convey it"));
+      card.appendChild(lines(st.lines, "No pointers yet.", "msg-ours", "A pointer to convey " + (st.name || "this") + " to users…"));
+      if(editMode) card.appendChild(addBtn("＋ Add a pointer", ()=>{ st.lines.push(""); draw(); focusLast('.msg-strength[data-st="' + st.id + '"] textarea'); }));
+      sgrid.appendChild(card);
+    });
+    sg.appendChild(sgrid);
+    if(editMode) sg.appendChild(addBtn("＋ Add a strength", ()=>{ D.strengths.push({ id:"st-" + Date.now().toString(36), name:"", lines:[] }); draw(); focusLast(".msg-strength .msg-rhead input"); }));
+    body.appendChild(sg);
     /* 🧱 our content pillars: the kinds of content we make, and the channels each reaches users on */
     const pl = el("div", "msg-sec");
     pl.append(el("h3", "", "🧱 Our content pillars"), el("div", "hint", "The types of content we make, and which channels each one is delivered to users on."));
@@ -14315,8 +14340,10 @@ function mktMessagingPane(mk){
     save.onclick = ()=>{
       const clean = a=> a.map(x=> String(x || "").trim()).filter(Boolean);
       if(D.rivals.some(r=> !String(r.name || "").trim() && clean(r.lines.concat(r.claims)).length)){ toast("Give every competitor a name"); return; }
+      if(D.strengths.some(st=> !String(st.name || "").trim() && clean(st.lines).length)){ toast("Give every strength a name"); return; }
       if(D.pillars.some(c=> !String(c.name || "").trim() && (String(c.about || "").trim() || c.channels.length))){ toast("Give every content pillar a name"); return; }
       M.who = clean(D.who);
+      M.strengths = D.strengths.filter(st=> String(st.name || "").trim()).map(st=> ({ id:st.id, name:String(st.name).trim(), lines:clean(st.lines) }));
       M.pillars = D.pillars.filter(c=> String(c.name || "").trim()).map(c=> ({ id:c.id, name:String(c.name).trim(), about:String(c.about || "").trim(), channels:c.channels.slice() }));
       M.rivals = D.rivals.filter(r=> String(r.name || "").trim()).map(r=> ({ id:r.id, name:String(r.name).trim(), claims:clean(r.claims), lines:clean(r.lines) }));
       pushAll(); renderAll(); toast("Messaging saved");
