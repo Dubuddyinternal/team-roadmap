@@ -1,9 +1,10 @@
 # Workshops: handover notes
 
-A **WORKSHOPS** section in the sidebar, under Spaces. A team runs a timed sticky-note brainstorm together on one board. Two templates:
+A **WORKSHOPS** section in the sidebar, under Spaces. A team runs a timed sticky-note brainstorm together on one board. The templates:
 
 - **Brand & Marketing Workshop**: a welcome, 6 rounds and a dot vote, 80 minutes in all.
 - **How to increase revenue**: a welcome, then **Marketing** and **Product**, each with three boxes (What can be done · What's already done · What's in process), then **Top ideas to act on** (top 3 in marketing, top 3 in product). 45 minutes.
+- **Out-of-the-box thinking**: one real problem ("How might we…?"), attacked from new angles: a warm-up, question the assumptions, flip it (reverse brainstorming), borrow from other worlds, SCAMPER, go wild (₹0 / ₹1 crore / craziest idea), a dot vote, then **What we'll try** (small experiments, wild-but-worth-keeping, ✅ Yes, we're doing this). 75 minutes. `OUTBOX_WS` in `workshop.js`; optional database copy in `supabase/stage26g_outbox_workshop.sql`.
 
 This is **phase 1** of the spec (*Brand Workshop tab for DU Buddy spaces*, 6 Dec 2026): run a workshop.
 
