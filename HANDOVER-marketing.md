@@ -45,6 +45,15 @@ This lives in `campAdmin` and `campPlanner` in `index.html`, which pass `canEdit
 | Calendar | A month grid (drag a card to another day, or to "No date yet"), a list or a flowchart. You can filter by date range, type, platform or person. |
 | Dashboard | Total pieces, then the counts by content type, platform and assignee, all read from the campaign. |
 
+## 🔻 Marketing funnel (a tab of the Marketing space, next to Timeline)
+
+The funnel drawn as stages, top to bottom: **Attract → Awareness**, **Inform → Consideration**, **Convert → Conversion**, **Engage → Loyalty**. Beside each stage is a board of sticky notes, so the team can see where we're working and where things are stuck.
+
+- Notes come in four colours: 📌 Activity (yellow, what we're doing there), ⚠️ Problem (red), 💡 Idea (blue), ✅ Win (green). The chips at the top count each kind and hide or show them.
+- Editors of the space click **＋ Note** to add one, click a note to change its text or kind, drag it to another stage, or remove it with ×. A note left empty is dropped. Everyone else reads them.
+- **✏️ Edit stages** renames, reorders, adds (up to 7) or removes stages. Removing a stage removes its notes.
+- Saved with the space as `mk.funnel = { stages:[{ id, verb, name }], notes:[{ id, stage, kind, text, by, at }] }`. Code: `mktFunnelPane` in `index.html`. Who sees the tab can be limited in 👁 Tab access like the others.
+
 ## Keep an Eye (its own space, not inside Marketing)
 
 Add it from Administration → Spaces → **＋ Add space** → **Keep an Eye**. It sits in the sidebar on its own and can't be moved into Marketing. It's for studying companies we want to be like (🌟) and competitors (⚔️). Every company gets the same fixed template, so an intern knows what to fill.

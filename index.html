@@ -3028,6 +3028,42 @@ body.rm-chart #pane-work > .controls{display:none}
 .mag-eh{background:var(--paper);font-family:var(--mono);font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
 .mag-er input,.mag-er select{width:100%;padding:6px 8px;border:1px solid var(--line-strong);border-radius:7px;font:inherit;font-size:13px;background:var(--card);min-width:0}
 .mag-btns{display:flex;gap:8px;align-items:center;margin-top:12px}
+/* 🔻 Marketing funnel (Marketing): each stage of the funnel with the team's sticky notes beside it */
+.fnl-top{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 14px}
+.fnl-key{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;border:1px solid var(--line-strong);background:var(--card);border-radius:999px;padding:4px 10px;cursor:pointer;font:inherit;font-size:12.5px;color:var(--ink)}
+.fnl-key i{width:12px;height:12px;border-radius:3px;display:inline-block;border:1px solid rgba(0,0,0,.12)}
+.fnl-key.off{opacity:.4}
+.fnl-rows{display:flex;flex-direction:column;gap:10px}
+.fnl-row{display:grid;grid-template-columns:110px 360px 1fr;gap:14px;align-items:stretch}
+.fnl-verb{display:flex;align-items:center;justify-content:flex-end;gap:8px;font-size:18px;font-weight:600;color:var(--ink);white-space:nowrap}
+.fnl-verb::after{content:"→";font-weight:400;color:var(--muted)}
+.fnl-bandcell{display:flex;align-items:center;justify-content:center}
+.fnl-band{height:74px;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#3a1028;font-size:19px;font-weight:600;text-align:center;line-height:1.15;clip-path:polygon(0 0,100% 0,calc(100% - 26px) 100%,26px 100%);padding:0 30px;box-sizing:border-box}
+.fnl-band small{font-size:11.5px;font-weight:600;opacity:.75;margin-top:3px}
+.fnl-board{min-height:74px;border:1.5px dashed var(--line-strong);border-radius:12px;padding:8px;display:flex;flex-wrap:wrap;gap:10px;align-content:flex-start;background:var(--paper);transition:background .12s}
+.fnl-board.over{background:#fff4ec;border-color:var(--accent,#e8622c)}
+.fnl-empty{color:var(--muted);font-size:13px;font-style:italic;align-self:center;padding:0 4px}
+.fnl-note{position:relative;width:168px;min-height:96px;padding:9px 10px 22px;box-sizing:border-box;border-radius:3px;box-shadow:0 2px 6px rgba(0,0,0,.13);font-size:13.5px;line-height:1.38;color:#2a2a2a;white-space:pre-wrap;word-break:break-word;transform:rotate(-1deg)}
+.fnl-note:nth-child(2n){transform:rotate(1.2deg)}
+.fnl-note:nth-child(3n){transform:rotate(-.4deg)}
+.fnl-note[draggable=true]{cursor:grab}
+.fnl-note .fnl-tag{display:block;font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;opacity:.6;margin-bottom:3px}
+.fnl-note .fnl-by{position:absolute;left:10px;right:26px;bottom:5px;font-size:10.5px;opacity:.6;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fnl-note .fnl-x{position:absolute;right:3px;bottom:2px;border:0;background:transparent;cursor:pointer;opacity:.4;font-size:14px;padding:2px 4px}
+.fnl-note .fnl-x:hover{opacity:1}
+.fnl-note textarea{width:100%;box-sizing:border-box;min-height:62px;border:0;background:rgba(255,255,255,.55);border-radius:3px;font:inherit;font-size:13.5px;resize:vertical;padding:4px}
+.fnl-note select{font:inherit;font-size:11px;border:0;background:rgba(255,255,255,.55);border-radius:3px;margin-bottom:4px;padding:1px 2px}
+.fnl-note.fnl-activity{background:#fff3a3}
+.fnl-note.fnl-problem{background:#ffc9c9}
+.fnl-note.fnl-idea{background:#c9ecff}
+.fnl-note.fnl-win{background:#ccf2cf}
+.fnl-add{align-self:center;border:1.5px dashed var(--line-strong);background:transparent;border-radius:8px;padding:8px 10px;cursor:pointer;color:var(--muted);font:inherit;font-size:12.5px}
+.fnl-add:hover{color:var(--ink);border-color:var(--ink)}
+.fnl-count{font-size:11px;color:var(--muted);margin-top:4px;text-align:center}
+.fnl-stages{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:12px 14px;margin:0 0 14px}
+.fnl-srow{display:flex;gap:6px;align-items:center;margin-bottom:6px}
+.fnl-srow input{font:inherit;font-size:13.5px;border:1px solid var(--line-strong);border-radius:7px;padding:5px 8px;background:var(--card);min-width:0}
+@media (max-width:900px){.fnl-row{grid-template-columns:1fr}.fnl-verb{justify-content:flex-start}.fnl-band{width:100%!important}}
 /* 💬 Our messaging (Marketing): who we are, and our lines against each competitor */
 .msg-sec{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:14px 16px;margin-bottom:14px}
 .msg-sec > h3{margin:0 0 2px;font-size:16px}
@@ -9044,7 +9080,7 @@ function workTabs(){
   if(view==="disc"){
     // Product Roadmap spaces: no stage board (an idea's stage is set from All ideas); Timeline is a Gantt
     const _ct = (currentDisc() || {}).type;
-    if(_ct==="marketing") return [{key:"agreement",label:"🤝 Our agreement"},{key:"messaging",label:"💬 Our messaging"},{key:"talks",label:"📇 User conversations"},{key:"todo",label:"✅ To-do"},{key:"timeline",label:"Timeline"}];
+    if(_ct==="marketing") return [{key:"agreement",label:"🤝 Our agreement"},{key:"messaging",label:"💬 Our messaging"},{key:"talks",label:"📇 User conversations"},{key:"todo",label:"✅ To-do"},{key:"timeline",label:"Timeline"},{key:"funnel",label:"🔻 Marketing funnel"}];
     if(_ct==="procdept") return procHasAccess(currentDisc()) || canViewSpace(csRef(currentDisc()))
       ? [{key:"ideas",label:"⚙️ Process improvements"},{key:"timeline",label:"Timeline"}] : [{key:"ideas",label:"🔒 Request access"}];
     if(_ct==="process") return [{key:"ideas",label:"All ideas"},{key:"timeline",label:"Timeline"},{key:"team",label:"👥 From team"}];
@@ -13849,7 +13885,7 @@ function mktTimelineMap(mk){
    ================================================================ */
 /* who can see each tab of a space: cs.tabAccess = { <tab key>: [email] } — a missing key means everyone who can
    see the space. Team Owners/Admins, its 👑 heads and its space admins always see them all. */
-const MKT_TABS = [["summary","📊 Summary"],["agreement","🤝 Our agreement"],["messaging","💬 Our messaging"],["talks","📇 User conversations"],["todo","✅ To-do"],["timeline","🗓 Timeline"]];
+const MKT_TABS = [["summary","📊 Summary"],["agreement","🤝 Our agreement"],["messaging","💬 Our messaging"],["talks","📇 User conversations"],["todo","✅ To-do"],["timeline","🗓 Timeline"],["funnel","🔻 Marketing funnel"]];
 /* tabs that start private: only Owners, Admins, heads and space admins until people are chosen in 👁 Tab access.
    Opening one to everyone stores "all" for it (a missing key would mean private again). */
 const TAB_PRIVATE = { marketing:["todo"] };
@@ -14352,6 +14388,152 @@ function mktMessagingPane(mk){
   } else {
     const ro = el("div", "hint", "View only — Marketing's heads and editors can change this."); ro.style.marginTop = "10px"; block.appendChild(ro);
   }
+  wrap.appendChild(block);
+}
+/* the 🔻 Marketing funnel tab: the funnel's stages (Attract → Awareness …) and, beside each, the team's sticky notes —
+   what we're doing at that stage, where the problem is, ideas and wins — so everyone sees where the work and the gaps are.
+   mk.funnel = { stages:[{ id, verb, name }], notes:[{ id, stage, kind, text, by, at }] } — saved with the space.
+   Editors add, change, move (drag to another stage) and remove notes; everyone else reads them. */
+const FNL_KINDS = [["activity","📌 Activity"],["problem","⚠️ Problem"],["idea","💡 Idea"],["win","✅ Win"]];
+const FNL_COLORS = ["#f9c6dd","#f6a3c9","#f37fb5","#ef5ea1","#eb3f8e","#e0287c","#c91d6c"];
+let fnlHide = {};   /* kinds hidden by the filter chips, for this visit */
+function mktFunnel(mk){
+  if(!mk.funnel) mk.funnel = { stages:[
+    { id:"fs-aw", verb:"Attract", name:"Awareness" }, { id:"fs-co", verb:"Inform", name:"Consideration" },
+    { id:"fs-cv", verb:"Convert", name:"Conversion" }, { id:"fs-lo", verb:"Engage", name:"Loyalty" } ], notes:[] };
+  mk.funnel.stages = mk.funnel.stages || []; mk.funnel.notes = mk.funnel.notes || [];
+  mk.funnel.notes = mk.funnel.notes.filter(z=> (z.text || "").trim() || z.id===fnlEditing);   /* a note left empty is dropped */
+  return mk.funnel;
+}
+let fnlEditing = null, fnlStagesOpen = false;
+function mktFunnelPane(mk){
+  const wrap = $("content"), F = mktFunnel(mk);
+  const can = canInSpace("editor", csRef(mk));
+  const el = (t, c, txt)=>{ const e = document.createElement(t); if(c) e.className = c; if(txt!=null) e.textContent = txt; return e; };
+  const me = currentUser();
+  const nameOf = email=>{ const u = USERS.find(x=> x.email===email); return u ? userDisplayName(u) : (email || ""); };
+  const save = ()=>{ pushAll(); };
+  const block = el("section", "module-block");
+  const head = el("div", "module-head"); head.appendChild(el("h2", "", "🔻 Marketing funnel")); block.appendChild(head);
+  block.appendChild(Object.assign(el("div", "hint", "Where we're working in the customer's journey, and where it's stuck. Stick a note beside a stage: 📌 what we're doing there, ⚠️ a problem, 💡 an idea, ✅ a win."
+    + (can ? " Drag a note to move it to another stage; click it to change it." : "")), { style:"margin:0 0 12px" }));
+  /* the filter chips, with how many of each */
+  const top = el("div", "fnl-top");
+  FNL_KINDS.forEach(([k, label])=>{
+    const n = F.notes.filter(x=> x.kind===k).length;
+    const b = el("button", "fnl-key" + (fnlHide[k] ? " off" : "")); b.type = "button"; b.title = fnlHide[k] ? "Show these" : "Hide these";
+    const sw = el("i", "fnl-note fnl-" + k); sw.style.cssText = "transform:none;box-shadow:none;padding:0;min-height:0;width:12px;height:12px";
+    b.append(sw, document.createTextNode(label + " · " + n));
+    b.onclick = ()=>{ fnlHide[k] = !fnlHide[k]; renderAll(); };
+    top.appendChild(b);
+  });
+  if(can){
+    const sp = el("span"); sp.style.flex = "1"; top.appendChild(sp);
+    const st = el("button", "tool sm", fnlStagesOpen ? "Done with stages" : "✏️ Edit stages");
+    st.onclick = ()=>{ fnlStagesOpen = !fnlStagesOpen; renderAll(); };
+    top.appendChild(st);
+  }
+  block.appendChild(top);
+  /* ✏️ the stages themselves */
+  if(can && fnlStagesOpen){
+    const box = el("div", "fnl-stages");
+    box.appendChild(Object.assign(el("div", "hint", "Top of the funnel first. The left word is what we do (Attract), the band is the customer's stage (Awareness)."), { style:"margin:0 0 8px" }));
+    F.stages.forEach((sg, i)=>{
+      const r = el("div", "fnl-srow");
+      const v = el("input"); v.value = sg.verb || ""; v.placeholder = "What we do, e.g. Attract"; v.maxLength = 30; v.style.width = "150px";
+      const nm = el("input"); nm.value = sg.name || ""; nm.placeholder = "Stage, e.g. Awareness"; nm.maxLength = 40; nm.style.flex = "1";
+      v.onchange = ()=>{ sg.verb = v.value.trim(); save(); };
+      nm.onchange = ()=>{ sg.name = nm.value.trim() || sg.name; save(); };
+      const up = el("button", "rml-mini", "↑"); up.title = "Move up"; up.style.opacity = "1"; up.disabled = i===0;
+      up.onclick = ()=>{ F.stages.splice(i - 1, 0, F.stages.splice(i, 1)[0]); save(); };
+      const dn = el("button", "rml-mini", "↓"); dn.title = "Move down"; dn.style.opacity = "1"; dn.disabled = i===F.stages.length - 1;
+      dn.onclick = ()=>{ F.stages.splice(i + 1, 0, F.stages.splice(i, 1)[0]); save(); };
+      const x = el("button", "rml-mini", "×"); x.title = "Remove this stage"; x.style.opacity = "1";
+      x.onclick = ()=>{
+        const n = F.notes.filter(z=> z.stage===sg.id).length;
+        if(F.stages.length <= 1){ toast("Keep at least one stage"); return; }
+        if(!confirm("Remove the " + (sg.name || "stage") + " stage" + (n ? " and its " + n + " note" + (n===1 ? "" : "s") : "") + "?")) return;
+        F.stages.splice(i, 1); F.notes = F.notes.filter(z=> z.stage!==sg.id); save();
+      };
+      r.append(v, nm, up, dn, x); box.appendChild(r);
+    });
+    const add = el("button", "tool sm msg-add", "＋ Add a stage");
+    add.onclick = ()=>{ if(F.stages.length >= 7){ toast("Up to 7 stages"); return; } F.stages.push({ id:"fs-" + Date.now().toString(36), verb:"", name:"New stage" }); save(); };
+    box.appendChild(add);
+    block.appendChild(box);
+  }
+  /* the funnel: one row per stage — verb, band, then its sticky notes */
+  const rows = el("div", "fnl-rows");
+  const nSt = F.stages.length;
+  F.stages.forEach((sg, i)=>{
+    const row = el("div", "fnl-row");
+    row.appendChild(el("div", "fnl-verb", sg.verb || ""));
+    if(!sg.verb) row.firstChild.classList.add("fnl-noverb");
+    const cell = el("div", "fnl-bandcell");
+    const col = el("div"); col.style.width = "100%"; col.style.display = "flex"; col.style.flexDirection = "column"; col.style.alignItems = "center";
+    const band = el("div", "fnl-band");
+    band.style.width = (100 - (nSt > 1 ? i * (52 / (nSt - 1)) : 0)) + "%";
+    band.style.background = FNL_COLORS[Math.min(Math.round(i * (FNL_COLORS.length - 1) / Math.max(nSt - 1, 1)), FNL_COLORS.length - 1)];
+    band.appendChild(document.createTextNode(sg.name));
+    const mine = F.notes.filter(z=> z.stage===sg.id);
+    const probs = mine.filter(z=> z.kind==="problem").length, acts = mine.filter(z=> z.kind==="activity").length;
+    if(mine.length) band.appendChild(el("small", "", [acts ? acts + " 📌" : "", probs ? probs + " ⚠️" : ""].filter(Boolean).join("  ") || mine.length + " notes"));
+    col.appendChild(band); cell.appendChild(col); row.appendChild(cell);
+    /* the board of notes */
+    const board = el("div", "fnl-board");
+    if(can){
+      board.ondragover = e=>{ e.preventDefault(); board.classList.add("over"); };
+      board.ondragleave = ()=> board.classList.remove("over");
+      board.ondrop = e=>{
+        e.preventDefault(); board.classList.remove("over");
+        const n = F.notes.find(z=> z.id===e.dataTransfer.getData("text/fnl"));
+        if(n && n.stage!==sg.id){ n.stage = sg.id; save(); }
+      };
+    }
+    const shown = mine.filter(z=> !fnlHide[z.kind]);
+    if(!shown.length && !can) board.appendChild(el("div", "fnl-empty", mine.length ? "Hidden by the filter." : "Nothing here yet."));
+    shown.forEach(n=>{
+      const nt = el("div", "fnl-note fnl-" + n.kind);
+      if(can && fnlEditing===n.id){
+        const kd = el("select"); FNL_KINDS.forEach(([k, l])=>{ const o = el("option", "", l); o.value = k; kd.appendChild(o); }); kd.value = n.kind;
+        const ta = el("textarea"); ta.setAttribute("data-plain", ""); ta.value = n.text; ta.maxLength = 400; ta.placeholder = "What's happening here?";
+        const done = ()=>{ const v = ta.value.trim(); fnlEditing = null; if(!v){ F.notes = F.notes.filter(z=> z.id!==n.id); } else { n.text = v; n.kind = kd.value; } save(); };
+        let closing = false;
+        const finish = ()=>{ if(closing) return; closing = true; done(); };
+        nt.addEventListener("focusout", e=>{ if(!nt.contains(e.relatedTarget)) setTimeout(()=>{ if(!nt.contains(document.activeElement)) finish(); }, 0); });
+        ta.onkeydown = e=>{ if(e.key==="Enter" && (e.metaKey || e.ctrlKey)){ e.preventDefault(); finish(); } if(e.key==="Escape"){ e.preventDefault(); finish(); } };
+        nt.append(kd, ta);
+        setTimeout(()=>{ ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }, 0);
+      } else {
+        nt.appendChild(el("span", "fnl-tag", (FNL_KINDS.find(([k])=> k===n.kind) || FNL_KINDS[0])[1]));
+        nt.appendChild(document.createTextNode(n.text));
+        nt.appendChild(el("span", "fnl-by", nameOf(n.by) + (n.at ? " · " + n.at : "")));
+        nt.title = nameOf(n.by) + (n.at ? ", " + n.at : "");
+        if(can){
+          nt.draggable = true;
+          nt.ondragstart = e=>{ e.dataTransfer.setData("text/fnl", n.id); e.dataTransfer.effectAllowed = "move"; };
+          nt.onclick = ()=>{ fnlEditing = n.id; renderAll(); };
+          const x = el("button", "fnl-x", "×"); x.title = "Remove this note";
+          x.onclick = e=>{ e.stopPropagation(); if(!confirm("Remove this note?")) return; F.notes = F.notes.filter(z=> z.id!==n.id); save(); };
+          nt.appendChild(x);
+        }
+      }
+      board.appendChild(nt);
+    });
+    if(can){
+      const add = el("button", "fnl-add", "＋ Note"); add.type = "button"; add.title = "Stick a note on " + sg.name;
+      add.onclick = ()=>{
+        const kind = FNL_KINDS.map(([k])=> k).find(k=> !fnlHide[k]) || "activity";
+        const n = { id:"fn-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), stage:sg.id, kind, text:"", by:me ? me.email : "", at:todayISO() };
+        F.notes.push(n); fnlEditing = n.id; renderAll();
+      };
+      board.appendChild(add);
+    }
+    row.appendChild(board);
+    rows.appendChild(row);
+  });
+  block.appendChild(rows);
+  if(!can){ const ro = el("div", "hint", "View only — Marketing's heads and editors can add notes."); ro.style.marginTop = "12px"; block.appendChild(ro); }
   wrap.appendChild(block);
 }
 /* the 📇 User conversations tab (Marketing and Product Roadmap spaces, each with its own rows and columns): user-talks.js, rows in the user_talks table (supabase/stage27_user_talks.sql) */
@@ -19588,7 +19770,7 @@ function renderContentDisc(){
   if(cs.type==="marketing"){
     tabFix(cs);
     if(!tabAllowed(cs, discView)) return;   /* tabGate says why */   /* only the Summary is open to you: it's shown instead */
-    return discView==="agreement" ? mktAgreementPane(cs) : discView==="messaging" ? mktMessagingPane(cs) : discView==="talks" ? mktTalksPane(cs) : discView==="todo" ? mktTodoPane(cs) : mktTimelinePane(cs);
+    return discView==="agreement" ? mktAgreementPane(cs) : discView==="messaging" ? mktMessagingPane(cs) : discView==="talks" ? mktTalksPane(cs) : discView==="todo" ? mktTodoPane(cs) : discView==="funnel" ? mktFunnelPane(cs) : mktTimelinePane(cs);
   }
   if(cs.type==="procdept"){
     if(!canViewSpace(csRef(cs))) return procRequestPane(cs);
