@@ -1073,7 +1073,7 @@ function todoMoveTo(t, col, S) {
   var i = todoInfo(t, S);
   if (col === "done") { delete t.prog; todoSetDone(t, true); t.doneOn = todoToday(); }
   else {
-    delete t.doneOn;
+    delete t.doneOn; delete t.arch;
     if (i.done && !t.done) { toast("It's done on its board — reopen it there"); return; }
     if (t.done) todoSetDone(t, false);
     if (col === "progress") t.prog = true; else delete t.prog;
@@ -1086,6 +1086,7 @@ function todoBoardTasks(S, W) {
   TODO.planner.tasks.forEach(function (t) { ids[t.id] = 1; });
   return TODO.planner.tasks.filter(function (t) {
     if (t.parent && ids[t.parent]) return false;
+    if (t.arch) return false;   // cleared off the board — still in 📜 Done history
     if (todoGone(t, S)) return false;
     if (todoTagFilter && t.group !== todoTagFilter) return false;
     var dn = todoInfo(t, S).done, end = todoEnd(t, dn);
@@ -1173,6 +1174,11 @@ function todoBoard(S) {
     var add = todoEl("button", "td-kcol-add", "＋"); add.title = "Add a task to " + C[1];
     add.onclick = function () { todoColAdd = C[0]; todoQuickFocus = { key: todoLevel + ":col:" + C[0], until: Date.now() + 2000 }; renderAll(); };
     hd.appendChild(add);
+    if (C[0] === "done") {
+      var dm = todoEl("button", "td-kcol-add td-kcol-more", "⋯"); dm.title = "Clear done tasks · history of everything done";
+      dm.onclick = function () { todoDoneMenu(by.done, S); };
+      hd.appendChild(dm);
+    }
     col.appendChild(hd);
     var body = todoEl("div", "td-kcol-b");
     if (todoColAdd === C[0]) {
@@ -1198,6 +1204,71 @@ function todoBoard(S) {
   });
   box.appendChild(grid);
   return box;
+}
+
+/* ---------- Done: clear it now and then, and the 📜 history ----------
+   Clearing doesn't delete: a cleared task gets t.arch (the day it was cleared)
+   and leaves the board; 📜 History lists everything ever done, newest first,
+   grouped by month, with ↩ Back to put one back on the board. */
+function todoDoneDay(t) { return t.doneOn || t.end || t.start; }
+function todoDoneMenu(shown, S) {
+  var today = todoToday(), wk = todoAddDays(today, -7);
+  var old = shown.filter(function (t) { return todoDoneDay(t) < wk; });
+  var clear = function (list) {
+    if (!list.length) { toast("Nothing to clear"); return; }
+    list.forEach(function (t) { t.arch = today; todoKids(t).forEach(function (k) { if (todoInfo(k, S).done) k.arch = today; }); });
+    todoSave(); toast(list.length + " cleared — they're in 📜 Done history");
+  };
+  openChoice("Done", [
+    { label: "🧹 Clear all done here (" + shown.length + ")", value: "all" },
+    { label: "🧹 Clear done before last week (" + old.length + ")", value: "old" },
+    { label: "📜 History — everything I've done", value: "hist" }
+  ], function (v) { if (v === "all") clear(shown); else if (v === "old") clear(old); else if (v === "hist") todoDoneHistory(); });
+}
+function todoDoneHistory() {
+  var S = todoSources(), ids = {};
+  TODO.planner.tasks.forEach(function (t) { ids[t.id] = 1; });
+  var all = TODO.planner.tasks.filter(function (t) { return !(t.parent && ids[t.parent]) && todoInfo(t, S).done; })
+    .sort(function (a, b) { return todoDoneDay(a) > todoDoneDay(b) ? -1 : 1; });
+  var ov = todoEl("div", "overlay show"), dg = todoEl("div", "dialog td-pick td-hist");
+  dg.setAttribute("role", "dialog"); dg.setAttribute("aria-modal", "true"); ov.appendChild(dg);
+  dg.appendChild(todoEl("h3", "", "📜 Done history"));
+  var q = todoEl("input", "td-pick-q"); q.placeholder = "Search…"; dg.appendChild(q);
+  var tagSel = todoEl("select", "td-board-tag"), o0 = todoEl("option", "", "All tags"); o0.value = ""; tagSel.appendChild(o0);
+  TODO.planner.groups.forEach(function (g) { var o = todoEl("option", "", g.name); o.value = g.id; tagSel.appendChild(o); });
+  dg.appendChild(tagSel);
+  var list = todoEl("div", "td-pick-list"); dg.appendChild(list);
+  var close = function () { if (ov.parentNode) ov.parentNode.removeChild(ov); };
+  var draw = function () {
+    list.innerHTML = "";
+    var w = q.value.trim().toLowerCase(), month = "", n = 0;
+    all.forEach(function (t) {
+      var i = todoInfo(t, S);
+      if (tagSel.value && t.group !== tagSel.value) return;
+      if (w && i.title.toLowerCase().indexOf(w) < 0) return;
+      var d = todoDoneDay(t), m = d.slice(0, 7);
+      if (m !== month) { month = m; list.appendChild(todoEl("div", "td-hist-m", ymShort(m))); }
+      var r = todoEl("div", "td-hist-r");
+      r.appendChild(todoEl("span", "td-hist-d", "✓ " + fmtD(d)));
+      r.appendChild(todoEl("span", "td-hist-t", i.title));
+      var g = todoGroup(t.group);
+      if (g) { var c = todoGroupColor(t.group), tg = todoEl("span", "td-tag", g.name); tg.style.color = c; tg.style.background = c + "1A"; tg.style.borderColor = c + "40"; tg.style.cursor = "default"; r.appendChild(tg); }
+      if (t.arch) {
+        var bk = todoEl("button", "td-day-open", "↩ Back"); bk.title = "Put it back on the board";
+        bk.onclick = function () { delete t.arch; todoKids(t).forEach(function (k) { delete k.arch; }); todoSave(); draw(); };
+        r.appendChild(bk);
+      } else r.appendChild(todoEl("span", "td-hist-on", "on board"));
+      list.appendChild(r); n++;
+    });
+    if (!n) list.appendChild(todoEl("div", "hint", all.length ? "Nothing matches." : "Nothing done yet."));
+  };
+  q.oninput = draw; tagSel.onchange = draw;
+  draw();
+  ov.onclick = function (e) { if (e.target === ov) close(); };
+  var btns = todoEl("div", "btns"), cl = todoEl("button", "btn", "Close"); cl.onclick = close;
+  btns.appendChild(cl); dg.appendChild(btns);
+  document.body.appendChild(ov);
+  setTimeout(function () { q.focus(); }, 0);
 }
 
 /* ---------- the day list ---------- */
