@@ -180,7 +180,47 @@ async function todoLoad() {
   TODO.local = local; TODO.team = TEAM; TODO.loaded = true;
   renderAll();   // the page and the sidebar count
   if (!OUR.loaded || OUR.team !== TEAM) todoCircleLoad();   // who I share Our To-do with, shared ideas
+  todoInboxTake();
 }
+/* ---------- cards made in Slack (Edge Function slack-todo) ----------
+   They wait in todo_inbox and are moved onto the open plan here: on load, once a
+   minute, and when the tab comes back. Stamped as taken only after the plan is saved. */
+var _todoInboxBusy = false;
+function todoInboxHold() {   // not while I'm typing, dragging or have a dialog open
+  var a = document.activeElement;
+  return todoSaving() || !!(a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable)) || !!document.querySelector(".overlay.show, .td-kcard.drag");
+}
+async function todoInboxTake() {
+  if (_todoInboxBusy || !SUPA || !TODO.loaded || TODO.loading || TODO.local || TODO.team !== TEAM || document.hidden || todoInboxHold()) return;
+  var who = todoOwnerId(), team = TEAM;
+  if (!who) return;
+  _todoInboxBusy = true;
+  try {
+    var r = await SUPA.from("todo_inbox").select("id,task").eq("user_id", who).eq("team_slug", team).is("taken_at", null).order("created_at");
+    if (r.error || !r.data || !r.data.length) return;   // also: stage28a not run yet
+    var f = await SUPA.from("my_todos").select("data").eq("user_id", who).eq("team_slug", team).maybeSingle();   // the newest plan, maybe changed on my phone
+    if (f.error || who !== todoOwnerId() || team !== TEAM || !TODO.loaded || TODO.loading || todoInboxHold()) return;
+    if (f.data) todoApply(f.data.data);
+    var n = 0;
+    r.data.forEach(function (x) {
+      var k = x.task || {}, id = "sl-" + x.id;
+      if (!k.title || todoGroupTask(id)) return;
+      if (k.thought) {   // 💭 for the Thoughts warehouse, not the plan
+        if (!TODO.ideas.some(function (y) { return y.id === id; })) { TODO.ideas.unshift({ id: id, text: String(k.title), kind: todoIdeaKindOf(k.thought)[0], at: new Date().toISOString() }); n++; }
+        return;
+      }
+      var g = TODO.planner.groups.find(function (y) { return k.tag && y.name === k.tag; }) || TODO.planner.groups.find(function (y) { return y.kind !== "log"; }) || TODO.planner.groups[0];
+      var t = todoNewTask(String(k.title), g.id, todoISO(k.day) || todoToday());
+      t.id = id; t.lvl = "day"; if (k.note) t.note = String(k.note);
+      n++;
+    });
+    if (n) { todoSave(); await todoFlush(); if (TODO.local) return; }
+    await SUPA.from("todo_inbox").update({ taken_at: new Date().toISOString() }).in("id", r.data.map(function (x) { return x.id; }));
+    if (n) toast(n === 1 ? "1 added from Slack" : n + " added from Slack");
+  } catch (_) { } finally { _todoInboxBusy = false; }
+}
+setInterval(todoInboxTake, 60000);
+document.addEventListener("visibilitychange", function () { if (!document.hidden) todoInboxTake(); });
 // saves wait 600ms (typing, dragging); one timer per person, so switching never mixes two plans
 var _todoSaveT = {}, _todoSaveRun = {};
 function todoSave() {
