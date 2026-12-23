@@ -1120,12 +1120,22 @@ function todoCard(t, S, col) {
   c.onclick = function () { todoEditTask(t, S); };
   var top = todoEl("div", "td-kc-top");
   top.appendChild(todoEl("div", "td-kc-t", i.title));
-  var mv = todoEl("button", "td-kc-mv", "⋯"); mv.title = "Move to…";
+  var mv = todoEl("button", "td-kc-mv", "⋯"); mv.title = "Move, add a subtask or delete";
   mv.onclick = function (ev) {
     ev.stopPropagation();
     openChoice("Move “" + i.title.slice(0, 50) + "” to…", TODO_COLS.filter(function (x) { return x[0] !== col; }).map(function (x) { return { label: x[1], value: x[0] }; })
-      .concat([{ label: "＋ Add a subtask", value: "sub" }]).concat(i.open ? [{ label: "Open on its board ↗", value: "open" }] : []),
-      function (v) { if (v === "sub") todoOpenSub(t); else if (v === "open") i.open(); else todoMoveTo(t, v, S); });
+      .concat([{ label: "＋ Add a subtask", value: "sub" }]).concat(i.open ? [{ label: "Open on its board ↗", value: "open" }] : [])
+      .concat([{ label: t.ref ? "🗑 Remove from my plan" : "🗑 Delete", value: "del" }]),
+      function (v) {
+        if (v === "sub") todoOpenSub(t); else if (v === "open") i.open();
+        else if (v === "del") {
+          var nk = todoKids(t).length;
+          if (!confirm((t.ref ? "Take “" + i.title + "” off your plan? The card on its board stays." : "Delete “" + i.title + "”?") + (nk ? " Its " + nk + " subtask(s) go too." : ""))) return;
+          TODO.planner.tasks = TODO.planner.tasks.filter(function (x) { return x !== t && x.parent !== t.id; });
+          todoSave(); toast(t.ref ? "Removed from your plan" : "Deleted");
+        }
+        else todoMoveTo(t, v, S);
+      });
   };
   top.appendChild(mv);
   c.appendChild(top);
