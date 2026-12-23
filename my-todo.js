@@ -2,7 +2,9 @@
    MY TO-DO / OUR TO-DO — a planner, one per person per team (everyone in
    the team has one), that a person can share with chosen teammates (👥 Our To-do, further down:
    a co-founder and I can each open and change the other's plan, one shared ideas
-   warehouse). Plan top-down:
+   warehouse). Opens on 📋 Board — To do · In progress · Done for the Quarter /
+   Month / Week / Day, each card tagged with its group (see todoBoard); ▤ Timeline
+   is the older chart below. Plan top-down:
 
      🗓 Month / Quarter — a Gantt of everything I mean to get done: my own
         tasks, things assigned to me on the team's boards (📥 Assigned to
@@ -687,11 +689,11 @@ function todoEditTask(t, S) {
   var fields = [];
   if (!t.ref) fields.push({ k: "title", label: "Task", type: "text", value: t.title || "" });
   fields.push(
-    { k: "group", label: "Group", type: "select", value: t.group, opts: TODO.planner.groups.map(function (g) { return [g.id, g.name]; }), show: function () { return !t.parent; } },
+    { k: "group", label: todoMode === "board" ? "Tag" : "Group", type: "select", value: t.group, opts: TODO.planner.groups.map(function (g) { return [g.id, g.name]; }), show: function () { return !t.parent; } },
     { k: "start", label: "Starts", type: "date", value: t.start, half: true },
     { k: "end", label: todoIsLog(t.group) ? "Finished on" : "Done by", type: "date", value: t.end, half: true },
     { k: "type", label: "Type — what it needs from you", type: "select", value: t.type || "", opts: [["", "— no type —"]].concat(TODO_TYPES.map(function (y) { return [y.k, y.i + " " + y.l + " — " + y.need]; })) },
-    { k: "done", label: "Status", type: "select", value: t.done ? "done" : "open", opts: [["open", "Not done yet"], ["done", "✓ Done"]] },
+    { k: "done", label: "Status", type: "select", value: t.done ? "done" : t.prog ? "progress" : "open", opts: [["open", "To do"], ["progress", "In progress"], ["done", "✓ Done"]] },
     { k: "note", label: "Note (optional)", type: "area", value: t.note || "" }
   );
   var extra = [];
@@ -711,6 +713,7 @@ function todoEditTask(t, S) {
     if (!t.parent && v.group) { t.group = v.group; todoKids(t).forEach(function (k) { k.group = t.group; }); }
     t.start = v.start; t.end = v.end;
     if (v.type) t.type = v.type; else delete t.type;
+    if (v.done === "progress") t.prog = true; else delete t.prog;
     if (v.done === "done") { t.done = true; if (!wasDone && todoIsLog(t.group) && v.end === t.start) todoSetDone(t, true); }
     else { delete t.done; if (todoIsLog(t.group)) t.end = t.start; }
     var n = (v.note || "").trim(); if (n) t.note = n; else delete t.note;
@@ -1045,6 +1048,156 @@ function todoQuickInput(gid, add, ph) {
   };
   if (todoQuickFocus && todoQuickFocus.key === todoLevel + ":" + gid && Date.now() < todoQuickFocus.until) setTimeout(function () { inp.focus(); }, 0);
   return inp;
+}
+
+/* ---------- 📋 Board: To do · In progress · Done (every level) ----------
+   The plan as a Kanban for the Quarter / Month / Week / Day it's looking at:
+   whatever runs in that window, plus anything still open from before. Groups
+   are no longer rows — each card just carries its group as a coloured tag
+   (CEO, Product, Learning…); click the tag to change it, filter by it above.
+   Drag a card to another column (or use its ⋯) to move it; In progress is
+   t.prog, Done is t.done. The old Gantt is one click away (▤ Timeline). */
+var todoMode = (function () { try { return localStorage.getItem("cf-todo-mode") || "board"; } catch (_) { return "board"; } })();   // board | timeline
+var todoTagFilter = "";        // "" = every tag, else a group id
+var todoColAdd = null;         // which column's "＋ Add…" box is open
+var TODO_COLS = [["todo", "To do"], ["progress", "In progress"], ["done", "Done"]];
+function todoSetMode(m) { todoMode = m; try { localStorage.setItem("cf-todo-mode", m); } catch (_) { } renderAll(); }
+function todoCol(t, S) {
+  var i = todoInfo(t, S);
+  if (i.done) return "done";
+  if (t.prog) return "progress";
+  var r = t.ref, e = r && r.k === "asg" && S.asg[r.key];
+  return e && e.col === "progress" ? "progress" : "todo";
+}
+function todoMoveTo(t, col, S) {
+  var i = todoInfo(t, S);
+  if (col === "done") { delete t.prog; todoSetDone(t, true); t.doneOn = todoToday(); }
+  else {
+    delete t.doneOn;
+    if (i.done && !t.done) { toast("It's done on its board — reopen it there"); return; }
+    if (t.done) todoSetDone(t, false);
+    if (col === "progress") t.prog = true; else delete t.prog;
+  }
+  todoSave();
+}
+// the tasks a window's board shows: top-level ones that run in it, and open ones left over from before
+function todoBoardTasks(S, W) {
+  var today = todoToday(), ids = {};
+  TODO.planner.tasks.forEach(function (t) { ids[t.id] = 1; });
+  return TODO.planner.tasks.filter(function (t) {
+    if (t.parent && ids[t.parent]) return false;
+    if (todoGone(t, S)) return false;
+    if (todoTagFilter && t.group !== todoTagFilter) return false;
+    var dn = todoInfo(t, S).done, end = todoEnd(t, dn);
+    if (t.start <= W.to && end >= W.from) return true;
+    if (dn && t.doneOn && t.doneOn >= W.from && t.doneOn <= W.to) return true;   // finished in this window
+    return !dn && end < W.from && W.from <= today && t.start <= W.to;   // overdue, carried into the window holding today
+  });
+}
+function todoTagChip(t) {
+  var g = todoGroup(t.group), c = todoGroupColor(t.group);
+  var b = todoEl("button", "td-tag", g ? g.name : "No tag");
+  b.style.color = c; b.style.background = c + "1A"; b.style.borderColor = c + "40";
+  b.title = "Tag — click to change";
+  b.onclick = function (ev) {
+    ev.stopPropagation();
+    openChoice("Tag “" + (t.title || todoInfo(t, todoSources()).title).slice(0, 50) + "” as…",
+      TODO.planner.groups.map(function (x) { return { label: (x.id === t.group ? "✓ " : "") + x.name, value: x.id }; }).concat([{ label: "＋ New tag…", value: "+" }]),
+      function (gid) {
+        if (gid === "+") { todoEditGroup(null); return; }
+        t.group = gid; todoKids(t).forEach(function (k) { k.group = gid; }); todoSave();
+      });
+  };
+  return b;
+}
+function todoCard(t, S, col) {
+  var i = todoInfo(t, S), today = todoToday(), end = todoEnd(t, i.done);
+  var c = todoEl("div", "td-kcard" + (col === "done" ? " done" : ""));
+  c.draggable = true;
+  c.ondragstart = function (ev) { ev.dataTransfer.setData("text/plain", t.id); ev.dataTransfer.effectAllowed = "move"; c.classList.add("drag"); };
+  c.ondragend = function () { c.classList.remove("drag"); };
+  c.onclick = function () { todoEditTask(t, S); };
+  var top = todoEl("div", "td-kc-top");
+  top.appendChild(todoEl("div", "td-kc-t", i.title));
+  var mv = todoEl("button", "td-kc-mv", "⋯"); mv.title = "Move to…";
+  mv.onclick = function (ev) {
+    ev.stopPropagation();
+    openChoice("Move “" + i.title.slice(0, 50) + "” to…", TODO_COLS.filter(function (x) { return x[0] !== col; }).map(function (x) { return { label: x[1], value: x[0] }; })
+      .concat([{ label: "＋ Add a subtask", value: "sub" }]).concat(i.open ? [{ label: "Open on its board ↗", value: "open" }] : []),
+      function (v) { if (v === "sub") todoOpenSub(t); else if (v === "open") i.open(); else todoMoveTo(t, v, S); });
+  };
+  top.appendChild(mv);
+  c.appendChild(top);
+  var meta = [];
+  if (i.src) meta.push(i.src);
+  meta.push(todoSpan(t, i.done));
+  var sub = todoEl("div", "td-kc-sub", meta.join(" · "));
+  c.appendChild(sub);
+  var ks = todoKidsDone(t, S);
+  if (ks) c.appendChild(todoEl("div", "td-kc-kids", "☑ " + ks));
+  if (todoSubAdd === t.id) { var si = todoSubInput(t); si.onclick = function (ev) { ev.stopPropagation(); }; c.appendChild(si); }
+  var bot = todoEl("div", "td-kc-bot");
+  bot.appendChild(todoTagChip(t));
+  if (col !== "done" && end < today) bot.appendChild(todoEl("span", "td-kc-late", "Overdue"));
+  bot.appendChild(todoEl("span", "spacer"));
+  bot.appendChild(todoTypeChip(t));
+  c.appendChild(bot);
+  return c;
+}
+function todoBoard(S) {
+  var W = todoWindow(), box = todoEl("div", "td-board-wrap");
+  // tag filter
+  var bar = todoEl("div", "td-board-bar");
+  var sel = todoEl("select", "td-board-tag");
+  var o0 = todoEl("option", "", "All tags"); o0.value = ""; sel.appendChild(o0);
+  TODO.planner.groups.forEach(function (g) { var o = todoEl("option", "", g.name); o.value = g.id; if (g.id === todoTagFilter) o.selected = true; sel.appendChild(o); });
+  if (todoTagFilter && !todoGroup(todoTagFilter)) todoTagFilter = "";
+  sel.onchange = function () { todoTagFilter = sel.value; renderAll(); };
+  bar.appendChild(sel);
+  var mt = todoEl("button", "tool sm", "✎ Tags"); mt.title = "Rename, reorder or delete a tag";
+  mt.onclick = function () { openChoice("Edit which tag?", TODO.planner.groups.map(function (g) { return { label: g.name, value: g.id }; }).concat([{ label: "＋ New tag…", value: "+" }]), function (v) { todoEditGroup(v === "+" ? null : todoGroup(v)); }); };
+  bar.appendChild(mt);
+  box.appendChild(bar);
+  var list = todoBoardTasks(S, W), by = { todo: [], progress: [], done: [] };
+  list.forEach(function (t) { by[todoCol(t, S)].push(t); });
+  by.todo.sort(function (a, b) { return a.end < b.end ? -1 : a.end > b.end ? 1 : a.start < b.start ? -1 : 1; });
+  by.progress.sort(function (a, b) { return a.end < b.end ? -1 : 1; });
+  by.done.sort(function (a, b) { return a.end > b.end ? -1 : 1; });
+  var grid = todoEl("div", "td-board");
+  TODO_COLS.forEach(function (C) {
+    var col = todoEl("div", "td-kcol td-kcol-" + C[0]);
+    var hd = todoEl("div", "td-kcol-h");
+    hd.appendChild(todoEl("span", "td-kcol-n", C[1]));
+    hd.appendChild(todoEl("span", "td-kcol-c", String(by[C[0]].length)));
+    hd.appendChild(todoEl("span", "spacer"));
+    var add = todoEl("button", "td-kcol-add", "＋"); add.title = "Add a task to " + C[1];
+    add.onclick = function () { todoColAdd = C[0]; todoQuickFocus = { key: todoLevel + ":col:" + C[0], until: Date.now() + 2000 }; renderAll(); };
+    hd.appendChild(add);
+    col.appendChild(hd);
+    var body = todoEl("div", "td-kcol-b");
+    if (todoColAdd === C[0]) {
+      body.appendChild(todoClosable(todoQuickInput("col:" + C[0], function (v) {
+        var gid = todoTagFilter || (TODO.planner.groups.find(function (g) { return g.kind !== "log"; }) || TODO.planner.groups[0]).id;
+        var st = todoPlaceStart(), en = todoLevel === "day" ? st : (W.to < st ? st : W.to);
+        var t = todoNewTask(v, gid, st, todoIsLog(gid) ? st : en);
+        if (C[0] === "progress") t.prog = true;
+        if (C[0] === "done") { todoSetDone(t, true); t.doneOn = todoToday(); }
+      }, "＋ Add to " + C[1] + "…"), function () { todoColAdd = null; }));
+    }
+    by[C[0]].forEach(function (t) { body.appendChild(todoCard(t, S, C[0])); });
+    if (!by[C[0]].length && todoColAdd !== C[0]) body.appendChild(todoEl("div", "td-kcol-none", "No tasks"));
+    col.ondragover = function (ev) { ev.preventDefault(); col.classList.add("over"); };
+    col.ondragleave = function (ev) { if (!col.contains(ev.relatedTarget)) col.classList.remove("over"); };
+    col.ondrop = function (ev) {
+      ev.preventDefault(); col.classList.remove("over");
+      var t = todoGroupTask(ev.dataTransfer.getData("text/plain"));
+      if (t && todoCol(t, S) !== C[0]) todoMoveTo(t, C[0], S);
+    };
+    col.appendChild(body);
+    grid.appendChild(col);
+  });
+  box.appendChild(grid);
+  return box;
 }
 
 /* ---------- the day list ---------- */
@@ -2175,6 +2328,13 @@ function todoPlanBar(wrap) {
   tb.title = onTmr ? "Looking at tomorrow" : "Tomorrow's day";
   tb.onclick = function () { if (onTmr) return; todoLevel = "day"; todoAt.day = tmr; renderAll(); };
   ctl.appendChild(tb);
+  var ms = todoEl("span", "rmg-seg td-mode");
+  [["board", "📋 Board", "To do · In progress · Done — each task tagged with its group"], ["timeline", "▤ Timeline", "The chart, one row per group"]].forEach(function (M) {
+    var b = todoEl("button", todoMode === M[0] ? "on" : "", M[1]); b.title = M[2];
+    b.onclick = function () { if (todoMode !== M[0]) todoSetMode(M[0]); };
+    ms.appendChild(b);
+  });
+  ctl.appendChild(ms);
   row.appendChild(ctl);
   row.appendChild(todoEl("span", "spacer"));
   var mk = function (txt, tip, fn, cls) { var b = todoEl("button", "tool sm" + (cls ? " " + cls : ""), txt); b.title = tip; b.onclick = fn; row.appendChild(b); };
@@ -2182,13 +2342,20 @@ function todoPlanBar(wrap) {
   mk("📥 Assigned to " + (todoPeek ? todoFirstName(todoPeek) : "me") + (nAsg ? " (" + nAsg + ")" : ""), "Cards on the team's boards that are yours — place them on your timeline", todoPickAssigned, "primary");
   mk("🗺 From roadmaps", "Pick tasks from the team's roadmap charts (Gantt etc.) — with their phase, owner and dates", todoPickRoadmaps);
   mk("＋ From boards", "Pick anything from any board to plan it here", todoPickBoards);
-  mk("＋ Group", "Add a group (like a phase)", function () { todoEditGroup(null); });
+  mk(todoMode === "board" ? "＋ Tag" : "＋ Group", todoMode === "board" ? "Add a tag (CEO, Product, Learning…)" : "Add a group (like a phase)", function () { todoEditGroup(null); });
   head.appendChild(row);
   wrap.appendChild(head);
 }
 // the chart (or the day's list and timeline) for whatever plan TODO holds right now
 function todoPlanBody(wrap) {
   var S = todoSources();
+  if (todoMode === "board") {   // 📋 To do · In progress · Done, at every level
+    var dd0 = todoWindow().from;
+    if (todoLevel === "day") wrap.appendChild(todoClock("wake", dd0));
+    wrap.appendChild(todoBoard(S));
+    if (todoLevel === "day") wrap.appendChild(todoClock("sleep", dd0));
+    return;
+  }
   if (todoLevel === "day") {   // the day starts with waking up and ends with going to bed
     var dd = todoWindow().from;
     wrap.appendChild(todoClock("wake", dd));
