@@ -2316,17 +2316,6 @@ function todoPlanBar(wrap) {
     seg.appendChild(b);
   });
   ctl.appendChild(seg);
-  var nb = function (txt, tip, fn) { var x = todoEl("button", "rmg-nav", txt); x.title = tip; x.onclick = fn; ctl.appendChild(x); };
-  nb("‹", "Previous", function () { todoStep(-1); });
-  nb("Today", "Back to now", function () { delete todoAt[todoLevel]; renderAll(); });
-  nb("›", "Next", function () { todoStep(1); });
-  ctl.appendChild(todoEl("span", "rmg-wl", todoWindow().label));
-  // plan the next day the night before — jumps straight to tomorrow's day view
-  var tmr = todoAddDays(todoToday(), 1), onTmr = todoLevel === "day" && todoWindow().from === tmr;
-  var tb = todoEl("button", "rmg-nav rmg-tmr" + (onTmr ? " on" : ""), "🌙 Tomorrow");
-  tb.title = onTmr ? "Looking at tomorrow" : "Tomorrow's day";
-  tb.onclick = function () { if (onTmr) return; todoLevel = "day"; todoAt.day = tmr; renderAll(); };
-  ctl.appendChild(tb);
   var ms = todoEl("span", "rmg-seg td-mode");
   [["board", "📋 Board", "To do · In progress · Done — each task tagged with its group"], ["timeline", "▤ Timeline", "The chart, one row per group"]].forEach(function (M) {
     var b = todoEl("button", todoMode === M[0] ? "on" : "", M[1]); b.title = M[2];
@@ -2336,12 +2325,26 @@ function todoPlanBar(wrap) {
   ctl.appendChild(ms);
   row.appendChild(ctl);
   row.appendChild(todoEl("span", "spacer"));
-  var mk = function (txt, tip, fn, cls) { var b = todoEl("button", "tool sm" + (cls ? " " + cls : ""), txt); b.title = tip; b.onclick = fn; row.appendChild(b); };
+  // everything else sits under ⋯ : moving through time, and where tasks come from
+  var who = todoPeek ? todoFirstName(todoPeek) : "me";
   var nAsg = 0; try { var onP = todoOnPlan(); nAsg = Object.keys(S.asg).filter(function (k) { return S.asg[k].col !== "done" && !onP[k]; }).length; } catch (_) { }
-  mk("📥 Assigned to " + (todoPeek ? todoFirstName(todoPeek) : "me") + (nAsg ? " (" + nAsg + ")" : ""), "Cards on the team's boards that are yours — place them on your timeline", todoPickAssigned, "primary");
-  mk("🗺 From roadmaps", "Pick tasks from the team's roadmap charts (Gantt etc.) — with their phase, owner and dates", todoPickRoadmaps);
-  mk("＋ From boards", "Pick anything from any board to plan it here", todoPickBoards);
-  mk(todoMode === "board" ? "＋ Tag" : "＋ Group", todoMode === "board" ? "Add a tag (CEO, Product, Learning…)" : "Add a group (like a phase)", function () { todoEditGroup(null); });
+  var tmr = todoAddDays(todoToday(), 1);
+  var more = todoEl("button", "tool sm td-more", "⋯"); more.title = "More — " + todoWindow().label;
+  if (nAsg) more.appendChild(todoEl("span", "td-more-n", String(nAsg)));
+  more.onclick = function () {
+    var acts = {
+      prev: function () { todoStep(-1); }, today: function () { delete todoAt[todoLevel]; renderAll(); }, next: function () { todoStep(1); },
+      tmr: function () { todoLevel = "day"; todoAt.day = tmr; renderAll(); },
+      asg: todoPickAssigned, maps: todoPickRoadmaps, boards: todoPickBoards, tag: function () { todoEditGroup(null); }
+    };
+    openChoice(todoWindow().label, [
+      { label: "‹ Previous", value: "prev" }, { label: "Today", value: "today" }, { label: "Next ›", value: "next" }, { label: "🌙 Tomorrow", value: "tmr" },
+      { label: "📥 Assigned to " + who + (nAsg ? " (" + nAsg + ")" : ""), value: "asg" },
+      { label: "🗺 From roadmaps", value: "maps" }, { label: "＋ From boards", value: "boards" },
+      { label: todoMode === "board" ? "＋ Tag" : "＋ Group", value: "tag" }
+    ], function (v) { if (acts[v]) acts[v](); });
+  };
+  row.appendChild(more);
   head.appendChild(row);
   wrap.appendChild(head);
 }
