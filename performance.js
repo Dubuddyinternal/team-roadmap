@@ -641,21 +641,7 @@ function perfAgreementView(box, ag, mine) {
   box.appendChild(perfEl("div", "hint", "✓ kept · ✕ missed · ? not known · … running now. Hover a mark for the numbers.")).style.marginTop = "8px";
 }
 
-/* ---------- top bar button: right of Workspace ---------- */
-(function () {
-  var tries = 0;
-  var t = setInterval(function () {
-    tries++; if (tries > 240) { clearInterval(t); return; }
-    var ws = document.getElementById("nav-a"); if (!ws) return;
-    clearInterval(t);
-    if (document.getElementById("nav-perf")) return;
-    var b = perfEl("button", "corner-nav ghost", "📈 My Performance"); b.id = "nav-perf";
-    b.onclick = openPerformance;
-    ws.parentNode.insertBefore(b, ws.nextSibling);
-    /* show it only once signed in, like the other buttons */
-    setInterval(function () { b.style.display = (typeof currentUser === "function" && currentUser() && ws.style.display !== "none") ? "" : "none"; }, 1000);
-  }, 300);
-})();
+/* opened from the account menu (📈 My Performance, index.html #acct-perf) — no top bar button any more */
 
 (function () {
   var css = ".perf-pick{border:1px solid var(--line-strong);border-radius:99px;padding:7px 12px;background:var(--card);font:inherit;font-size:13px}"

@@ -4996,12 +4996,11 @@ body.rmg-busy,body.rmg-busy *{user-select:none!important;cursor:grabbing!importa
       <button class="corner-nav ghost" id="nav-a">Workspace</button>
       <button class="corner-nav" id="nav-b">OKRs</button>
       <button class="corner-nav ghost" id="nav-c">Our Product</button>
-      <button class="corner-nav ghost" id="nav-d">My Team</button>
       <button class="corner-nav ghost" id="nav-e">Docs</button>
       <button class="corner-nav ghost" id="nav-f">📊 Scorecard</button>
       <button class="corner-nav ghost" id="nav-g">🎧 Service</button>
-      <button class="corner-nav ghost" id="nav-h">🎮 Let’s Play</button>
       <button class="corner-nav ghost" id="nav-i">🔥 Our Culture</button>
+      <button class="corner-nav ghost" id="nav-wiki">📚 Our Wiki</button>
       <button class="corner-nav corner-account" id="nav-account" title="Your account" style="display:none">👤 Account</button>
     </div>
     </div>
@@ -5107,7 +5106,10 @@ body.rmg-busy,body.rmg-busy *{user-select:none!important;cursor:grabbing!importa
       </div>
       <button class="acct-item" id="acct-teams">⌂ Switch team</button>
       <button class="acct-item" id="acct-profile">👤 My profile</button>
+      <button class="acct-item" id="acct-perf">📈 My Performance</button>
+      <button class="acct-item" id="acct-team">👥 My Team</button>
       <button class="acct-item" id="acct-hr">🗂️ My HR file</button>
+      <button class="acct-item" id="acct-play">🎮 Let’s Play</button>
       <button class="acct-item" id="acct-doclib">📚 Our Wiki</button>
       <button class="acct-item" id="acct-backup" style="display:none" title="Save a copy of all the team's data into your backup folder on this computer">💾 Backup to my folder</button>
       <button class="acct-item" id="acct-backup-dir" style="display:none" title="Pick a different folder for the backups">📁 Change backup folder</button>
@@ -23933,7 +23935,7 @@ function kimOpenAt(i){ return i===0 || kimDone(KIM_GAMES[i-1].n); }
 var DOCLIB = (typeof DOCLIB!=="undefined" && DOCLIB) ? DOCLIB : { links:[], read:{} };   /* never reset data loaded earlier */
 var DL_SECTIONS = [
   ["start",  "🏠", "Start here",      "Read these first, in this order. Mark each one when you have read it."],
-  ["how",    "📘", "How we work",     "Playbooks — how we do things here, and why we do them this way."],
+  ["how",    "📜", "Our rules",       "Our set of rules and configurations — how we do things here, and why."],
   ["meet",   "🗓", "Meetings & MoMs", "Meeting notes and minutes. One doc per recurring meeting, or one per meeting."],
   ["plan",   "🎯", "Planning",        "Quarterly plans, roadmaps and OKR documents."],
   ["decide", "⚖️", "Decision log",    "What we decided, why, and what we chose not to do."],
@@ -26399,7 +26401,7 @@ if($("nav-c")){ $("nav-c").onclick = openProduct; }
 if($("pp-back")){ $("pp-back").onclick = closeProduct; }
 if($("pp-dlg-cancel")){ $("pp-dlg-cancel").onclick = ppCloseDialog; }
 if($("pp-dlg-save")){ $("pp-dlg-save").onclick = function(){ if(ppDlgSave) ppDlgSave(); }; }
-if($("nav-d")){ $("nav-d").onclick = openTeam; }
+if($("acct-team")){ $("acct-team").onclick = function(){ $("account-overlay").classList.remove("show"); openTeam(); }; }   /* 👥 My Team: in the account menu now */
 if($("nav-e")){ $("nav-e").onclick = openDocs; }
 if($("nav-f")){ $("nav-f").onclick = openScorecard; }
 if($("sc-back")){ $("sc-back").onclick = closeScorecard; }
@@ -26407,8 +26409,10 @@ if($("sc-dlg-cancel")){ $("sc-dlg-cancel").onclick = scDlgClose; }
 if($("sc-dlg-save")){ $("sc-dlg-save").onclick = scDlgSave; }
 if($("sc-dialog")){ $("sc-dialog").onclick = function(e){ if(e.target.id==="sc-dialog") scDlgClose(); }; }
 if($("nav-g")){ $("nav-g").onclick = openCsm; }
-if($("nav-h")){ $("nav-h").onclick = openKim; }
+if($("acct-play")){ $("acct-play").onclick = function(){ $("account-overlay").classList.remove("show"); openKim(); }; }   /* 🎮 Let’s Play: in the account menu now */
+if($("acct-perf")){ $("acct-perf").onclick = function(){ $("account-overlay").classList.remove("show"); if(typeof openPerformance==="function") openPerformance(); }; }   /* 📈 My Performance (performance.js) */
 if($("nav-i")){ $("nav-i").onclick = function(){ openCulture(); }; }
+if($("nav-wiki")){ $("nav-wiki").onclick = function(){ openDocLib(); }; }
 try{ kimBind(); }catch(_){ }
 if($("csm-dlg-cancel")){ $("csm-dlg-cancel").onclick = csmDlgClose; }
 if($("csm-dlg-save")){ $("csm-dlg-save").onclick = csmDlgSave; }
