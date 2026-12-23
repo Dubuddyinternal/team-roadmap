@@ -185,6 +185,8 @@ async function todoLoad() {
 /* ---------- cards made in Slack (Edge Function slack-todo) ----------
    They wait in todo_inbox and are moved onto the open plan here: on load, once a
    minute, and when the tab comes back. Stamped as taken only after the plan is saved. */
+// photos sent with it in Slack: t.photos = [link], shown on the card, click to enlarge
+function todoPhotos(t) { return Array.isArray(t.photos) ? t.photos.filter(function (u) { return typeof u === "string" && /^https:\/\//.test(u); }) : []; }
 var _todoInboxBusy = false;
 function todoInboxHold() {   // not while I'm typing, dragging or have a dialog open
   var a = document.activeElement;
@@ -206,12 +208,13 @@ async function todoInboxTake() {
       var k = x.task || {}, id = "sl-" + x.id;
       if (!k.title || todoGroupTask(id)) return;
       if (k.thought) {   // 💭 for the Thoughts warehouse, not the plan
-        if (!TODO.ideas.some(function (y) { return y.id === id; })) { TODO.ideas.unshift({ id: id, text: String(k.title), kind: todoIdeaKindOf(k.thought)[0], at: new Date().toISOString() }); n++; }
+        if (!TODO.ideas.some(function (y) { return y.id === id; })) { TODO.ideas.unshift({ id: id, text: [String(k.title)].concat(todoPhotos(k)).join("\n"), kind: todoIdeaKindOf(k.thought)[0], at: new Date().toISOString() }); n++; }
         return;
       }
       var g = TODO.planner.groups.find(function (y) { return k.tag && y.name === k.tag; }) || TODO.planner.groups.find(function (y) { return y.kind !== "log"; }) || TODO.planner.groups[0];
       var t = todoNewTask(String(k.title), g.id, todoISO(k.day) || todoToday());
       t.id = id; t.lvl = "day"; if (k.note) t.note = String(k.note);
+      if (todoPhotos(k).length) t.photos = todoPhotos(k);
       n++;
     });
     if (n) { todoSave(); await todoFlush(); if (TODO.local) return; }
@@ -739,6 +742,7 @@ function todoEditTask(t, S) {
   var extra = [];
   if (i.open) extra.push(["Open ↗", "Open it on its board", function () { i.open(); }]);
   if (!t.parent) extra.push(["＋ Subtask", "Add subtasks under it", function () { todoOpenSub(t); }]);
+  if (todoPhotos(t).length) extra.push(["Remove photos", "Take the photos off this task", function () { if (!confirm("Take the photos off this task?")) return false; delete t.photos; todoSave(); }]);
   extra.push(["Remove", t.ref ? "Take it off my plan (the card on its board stays)" : "Delete this task", function () {
     var nk = todoKids(t).length;
     if (!confirm((t.ref ? "Take “" + i.title + "” off your plan?" : "Delete “" + i.title + "”?") + (nk ? " Its " + nk + " subtask(s) go too." : ""))) return false;
@@ -1196,6 +1200,7 @@ function todoCard(t, S, col) {
   c.appendChild(sub);
   var ks = todoKidsDone(t, S);
   if (ks) c.appendChild(todoEl("div", "td-kc-kids", "☑ " + ks));
+  var ph = typeof photoStrip === "function" ? photoStrip(todoPhotos(t)) : null; if (ph) c.appendChild(ph);
   if (todoSubAdd === t.id) { var si = todoSubInput(t); si.onclick = function (ev) { ev.stopPropagation(); }; c.appendChild(si); }
   var bot = todoEl("div", "td-kc-bot");
   bot.appendChild(todoTagChip(t));
