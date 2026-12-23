@@ -711,6 +711,7 @@ function todoEditTask(t, S) {
     if (v.end < v.start) { toast("“Done by” is before the start"); return false; }
     var wasDone = !!t.done;
     if (!t.parent && v.group) { t.group = v.group; todoKids(t).forEach(function (k) { k.group = t.group; }); }
+    if (t.start !== v.start || t.end !== v.end) delete t.lvl;
     t.start = v.start; t.end = v.end;
     if (v.type) t.type = v.type; else delete t.type;
     if (v.done === "progress") t.prog = true; else delete t.prog;
@@ -1081,6 +1082,14 @@ function todoMoveTo(t, col, S) {
   todoSave();
 }
 // the tasks a window's board shows: top-level ones that run in it, and open ones left over from before
+// which level a task belongs to: the one it was added on (t.lvl), else by how long it runs —
+// one day → day, up to a week → week, up to a month → month, longer → quarter
+var TODO_LVL_N = { day: 0, week: 1, month: 2, quarter: 3 };
+function todoTaskLvl(t) {
+  if (t.lvl && TODO_LVL_N[t.lvl] != null) return t.lvl;
+  var days = Math.round((new Date(t.end + "T00:00:00Z") - new Date(t.start + "T00:00:00Z")) / 864e5) + 1;
+  return days <= 1 ? "day" : days <= 7 ? "week" : days <= 31 ? "month" : "quarter";
+}
 function todoBoardTasks(S, W) {
   var today = todoToday(), ids = {};
   TODO.planner.tasks.forEach(function (t) { ids[t.id] = 1; });
@@ -1089,6 +1098,7 @@ function todoBoardTasks(S, W) {
     if (t.arch) return false;   // cleared off the board — still in 📜 Done history
     if (todoGone(t, S)) return false;
     if (todoTagFilter && t.group !== todoTagFilter) return false;
+    if (TODO_LVL_N[todoTaskLvl(t)] > TODO_LVL_N[todoLevel]) return false;   // a week / month / quarter task stays on that board, not on a shorter one
     var dn = todoInfo(t, S).done, end = todoEnd(t, dn);
     if (t.start <= W.to && end >= W.from) return true;
     if (dn && t.doneOn && t.doneOn >= W.from && t.doneOn <= W.to) return true;   // finished in this window
@@ -1196,6 +1206,7 @@ function todoBoard(S) {
         var gid = todoTagFilter || (TODO.planner.groups.find(function (g) { return g.kind !== "log"; }) || TODO.planner.groups[0]).id;
         var st = todoPlaceStart(), en = todoLevel === "day" ? st : (W.to < st ? st : W.to);
         var t = todoNewTask(v, gid, st, todoIsLog(gid) ? st : en);
+        t.lvl = todoLevel;
         if (C[0] === "progress") t.prog = true;
         if (C[0] === "done") { todoSetDone(t, true); t.doneOn = todoToday(); }
       }, "＋ Add to " + C[1] + "…"), function () { todoColAdd = null; }));
