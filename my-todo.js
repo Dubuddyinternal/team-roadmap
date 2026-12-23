@@ -2275,8 +2275,7 @@ function todoTabs(strip) {
   if (OUR.circle && OUR.team === TEAM) tabs.splice(1, 0, ["timeline", "🗺 Our Timeline"]);   // only for the people in Our To-do
   else if (todoTab === "timeline") todoTab = "plan";
   if (todoTab === "headtl") todoTab = "plan";   // the spaces I head now sit inside 🗓 Timeline (todoHeadRows)
-  if (typeof accSalesGlance === "function" && typeof accCan === "function" && accCan()) tabs.push(["sales", "💳 Sales"]);   // accounts.js: owners + super-admins
-  else if (todoTab === "sales") todoTab = "plan";
+  if (todoTab === "sales") todoTab = "plan";   // 💳 Sales no longer sits here (it's in Administration → Accounts → Sales)
   tabs.forEach(function (T) {
     var b = todoEl("button", "tab" + (todoTab === T[0] ? " active" : ""), T[1]);
     b.onclick = function () { if (todoTab === T[0]) return; todoTab = T[0]; renderAll(); };
@@ -2295,12 +2294,12 @@ function renderContentTodo() {
   if (TODO.local) wrap.appendChild(todoEl("div", "td-note", "Couldn't reach the database — your plan is saved in this browser for now."));
   if (todoTab === "why") { wrap.appendChild(todoWhyPage()); return; }
   if (todoTab === "ideas") { wrap.appendChild(todoIdeas()); return; }
-  if (todoTab === "sales") { wrap.appendChild(accSalesGlance()); return; }
   if (todoTab === "timeline") { todoOurTimeline(wrap); return; }
   try { if (todoAutoPlace()) setTimeout(todoSave, 0); } catch (_) { }   // sprints I've been made owner of
   todoPlanBar(wrap);
-  wrap.appendChild(todoPhaseBanner());
-  wrap.appendChild(todoTemple());   // 🛕 each person's own (set up when they want, like the banner)
+  // the phase banner and 🛕 temple show only once set up — no "＋ Add…" / "＋ Set up…" prompts any more
+  if (TODO.phase) wrap.appendChild(todoPhaseBanner());
+  if (TODO.temple.length) wrap.appendChild(todoTemple());
   todoPlanBody(wrap);
 }
 // the bar: Month · Quarter · Week · Day, ‹ Today ›, and where things come from (only on my own plan)
