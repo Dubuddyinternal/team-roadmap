@@ -5002,6 +5002,7 @@ body.rmg-busy,body.rmg-busy *{user-select:none!important;cursor:grabbing!importa
       <button class="corner-nav ghost" id="nav-g">🎧 Service</button>
       <button class="corner-nav ghost" id="nav-h">🎮 Let’s Play</button>
       <button class="corner-nav ghost" id="nav-i">🔥 Our Culture</button>
+      <button class="corner-nav ghost" id="nav-wiki">📚 Our Wiki</button>
       <button class="corner-nav corner-account" id="nav-account" title="Your account" style="display:none">👤 Account</button>
     </div>
     </div>
@@ -26409,6 +26410,7 @@ if($("sc-dialog")){ $("sc-dialog").onclick = function(e){ if(e.target.id==="sc-d
 if($("nav-g")){ $("nav-g").onclick = openCsm; }
 if($("nav-h")){ $("nav-h").onclick = openKim; }
 if($("nav-i")){ $("nav-i").onclick = function(){ openCulture(); }; }
+if($("nav-wiki")){ $("nav-wiki").onclick = function(){ openDocLib(); }; }
 try{ kimBind(); }catch(_){ }
 if($("csm-dlg-cancel")){ $("csm-dlg-cancel").onclick = csmDlgClose; }
 if($("csm-dlg-save")){ $("csm-dlg-save").onclick = csmDlgSave; }
