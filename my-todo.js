@@ -2297,8 +2297,9 @@ function renderContentTodo() {
   if (todoTab === "timeline") { todoOurTimeline(wrap); return; }
   try { if (todoAutoPlace()) setTimeout(todoSave, 0); } catch (_) { }   // sprints I've been made owner of
   todoPlanBar(wrap);
-  wrap.appendChild(todoPhaseBanner());
-  wrap.appendChild(todoTemple());   // 🛕 each person's own (set up when they want, like the banner)
+  // the phase banner and 🛕 temple show only once set up — no "＋ Add…" / "＋ Set up…" prompts any more
+  if (TODO.phase) wrap.appendChild(todoPhaseBanner());
+  if (TODO.temple.length) wrap.appendChild(todoTemple());
   todoPlanBody(wrap);
 }
 // the bar: Month · Quarter · Week · Day, ‹ Today ›, and where things come from (only on my own plan)
