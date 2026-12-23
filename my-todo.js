@@ -2272,8 +2272,7 @@ function todoCounts() {
 function todoTabs(strip) {
   todoPeopleTop(strip);
   var tabs = [["plan", "🗓 Timeline"], ["ideas", "💭 Thoughts warehouse"], ["why", "🧭 Why I do what I do"]];
-  if (OUR.circle && OUR.team === TEAM) tabs.splice(1, 0, ["timeline", "🗺 Our Timeline"]);   // only for the people in Our To-do
-  else if (todoTab === "timeline") todoTab = "plan";
+  if (todoTab === "timeline") todoTab = "plan";   // 🗺 Our Timeline tab removed (its chart and data are kept)
   if (todoTab === "headtl") todoTab = "plan";   // the spaces I head now sit inside 🗓 Timeline (todoHeadRows)
   if (todoTab === "sales") todoTab = "plan";   // 💳 Sales no longer sits here (it's in Administration → Accounts → Sales)
   tabs.forEach(function (T) {
@@ -2294,7 +2293,6 @@ function renderContentTodo() {
   if (TODO.local) wrap.appendChild(todoEl("div", "td-note", "Couldn't reach the database — your plan is saved in this browser for now."));
   if (todoTab === "why") { wrap.appendChild(todoWhyPage()); return; }
   if (todoTab === "ideas") { wrap.appendChild(todoIdeas()); return; }
-  if (todoTab === "timeline") { todoOurTimeline(wrap); return; }
   try { if (todoAutoPlace()) setTimeout(todoSave, 0); } catch (_) { }   // sprints I've been made owner of
   todoPlanBar(wrap);
   // the phase banner and 🛕 temple show only once set up — no "＋ Add…" / "＋ Set up…" prompts any more
