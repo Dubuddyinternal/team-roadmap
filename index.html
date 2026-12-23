@@ -3901,6 +3901,10 @@ body.rmg-busy,body.rmg-busy *{user-select:none!important;cursor:grabbing!importa
 .dl-meta{font-size:12px;color:var(--muted);margin-top:6px;display:flex;gap:7px;flex-wrap:wrap;align-items:center}
 .dl-chip{font-size:10px;letter-spacing:.04em;text-transform:uppercase;font-weight:700;background:#f1f2f4;color:#5e6c84;border-radius:4px;padding:1px 7px}
 .dl-chip.unit{background:#deebff;color:#0747a6}
+button.dl-dtag{border:0;cursor:pointer;font-family:inherit}
+button.dl-dtag:hover{background:#c7dcff}
+.dl-dtag.none{background:none;border:1px dashed var(--line-strong)!important;color:var(--muted)}
+.dl-dept{font:inherit;font-size:12.5px;font-weight:600;padding:7px 12px;border:1px solid var(--line-strong);border-radius:99px;background:var(--card);color:inherit;max-width:220px}
 .dl-off{font-size:11px;font-weight:700;background:#dcfff1;color:#1f845a;border-radius:99px;padding:2px 9px}
 .dl-stale{font-size:11px;font-weight:700;background:#fff7d6;color:#b54708;border-radius:99px;padding:2px 9px}
 .dl-acc{font-size:11.5px;font-weight:600;border-radius:99px;padding:2px 9px;white-space:nowrap}
@@ -24037,8 +24041,11 @@ function dlInUnit(l, unitId){
 
 /* ---------- what is on screen ---------- */
 function dlQuery(){ return (($("dl-q")||{}).value||"").trim().toLowerCase(); }
+var dlDept = "";   /* department filter: "" every department, "none" company-wide only, else a unit id (and the teams under it) */
 function dlPassesFilter(l){
   var me=dlMe();
+  if(dlDept==="none" && l.unit) return false;
+  if(dlDept && dlDept!=="none" && !dlInUnit(l, dlDept)) return false;
   if(dlFilter==="mine") return l.by===me || l.owner===me;
   if(dlFilter==="shared") return l.by!==me && l.access==="people" && l.people.indexOf(me)>=0;
   return true;
@@ -24079,9 +24086,37 @@ function renderDocLib(){
     var b=document.createElement("button"); b.textContent=m[1]; if(dlFilter===m[0]) b.className="on";
     b.onclick=function(){ dlFilter=m[0]; renderDocLib(); }; seg.appendChild(b);
   });
+  dlRenderDeptFilter(seg);
   dlRenderNav();
   dlRenderHead();
   dlRenderList();
+}
+/* the department filter, next to All I can see / Mine / Shared with me */
+function dlRenderDeptFilter(seg){
+  var sel=$("dl-dept");
+  if(!sel){ sel=document.createElement("select"); sel.id="dl-dept"; sel.className="dl-dept"; sel.title="Show the docs of one department"; seg.parentNode.insertBefore(sel, seg.nextSibling); sel.onchange=function(){ dlDept=sel.value; renderDocLib(); }; }
+  var units=dlUnits();
+  sel.style.display = units.length ? "" : "none";
+  if(dlDept && dlDept!=="none" && !units.some(function(u){ return u.id===dlDept; })) dlDept="";
+  sel.innerHTML='<option value="">All departments</option><option value="none">Company-wide (no department)</option>'
+    + units.map(function(u){ return '<option value="'+mtEsc(u.id)+'">'+mtEsc(u.path)+'</option>'; }).join("");
+  sel.value=dlDept;
+}
+/* the department tag on a doc: click to change it (for people who can edit the doc) */
+function dlDeptTag(l){
+  var u=dlUnit(l.unit), units=dlUnits(), can=dlCanEdit(l) && units.length;
+  if(!u && !can) return null;
+  var b=document.createElement(can ? "button" : "span");
+  b.className="dl-chip unit dl-dtag"+(u?"":" none");
+  b.textContent = u ? u.name : "＋ Department";
+  b.title = (u ? u.path : "Which department is this doc of?") + (can ? " — click to change" : "");
+  if(can) b.onclick=function(ev){
+    ev.stopPropagation();
+    if($("choice-overlay")) $("choice-overlay").style.zIndex="480";   /* above the wiki page (390) */
+    openChoice("Department of “"+(l.title||"").slice(0,60)+"”", [{label:(l.unit?"":"✓ ")+"Company-wide (no department)", value:""}].concat(units.map(function(x){ return {label:(x.id===l.unit?"✓ ":"")+x.path, value:x.id}; })),
+      function(v){ if(v) l.unit=v; else delete l.unit; dlSave(); renderDocLib(); });
+  };
+  return b;
 }
 function dlNavBtn(label, count, on, fn, extra){
   var b=document.createElement("button"); b.className="dl-navi"+(on?" on":"")+(extra?" "+extra:"");
@@ -24183,7 +24218,7 @@ function dlRow(l, idx, rows, inStart){
       + (l.official ? '<span class="dl-off">✅ Official</span>' : '')
       + (dlIsStale(l) ? '<span class="dl-stale" title="Last reviewed '+mtEsc(l.reviewed||"never")+'">⚠️ May be outdated</span>' : '')
       + ((dlView.kind!=="sec" || dlQuery()) ? '<span class="dl-chip">'+mtEsc(dlSec(l.section)[2])+'</span>' : '')
-      + (u ? '<span class="dl-chip unit" title="'+mtEsc(u.path)+'">'+mtEsc(u.name)+'</span>' : '')
+      + '<span class="dl-dslot"></span>'
       + ((l.cat||"").trim() ? '<span class="dl-chip">'+mtEsc(l.cat.trim())+'</span>' : '')
       + dlAccessBadge(l)
       + '<span>Owner: '+mtEsc(l.owner===me?"you":ppMemName(l.owner||l.by||""))+'</span>'
@@ -24195,6 +24230,7 @@ function dlRow(l, idx, rows, inStart){
   else if(emb){ t=document.createElement("button"); t.className="dl-title"; t.onclick=function(){ dlPlay(l); }; }
   else { t=document.createElement("a"); t.className="dl-title"; t.href=l.url; t.target="_blank"; t.rel="noopener noreferrer"; }
   t.textContent=l.title; slot.appendChild(t);
+  var dtag=dlDeptTag(l), dslot=r.querySelector(".dl-dslot"); if(dtag) dslot.replaceWith(dtag); else dslot.remove();
   if(l.why) r.querySelector(".dl-whyt").textContent=l.why;
   var acts=r.querySelector(".dl-acts");
   function btn(txt, cls, title, fn){ var b=document.createElement("button"); b.className="dl-btn"+(cls?" "+cls:""); b.textContent=txt; if(title) b.title=title; b.onclick=fn; acts.appendChild(b); return b; }
