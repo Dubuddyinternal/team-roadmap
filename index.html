@@ -11745,7 +11745,7 @@ function renderOkrTree(cyc, wrap){
   if(hasNs || editMode){
     var nsLi=document.createElement("li");
     nsLi.appendChild(okrNorthStarNode());
-    if(roots.length) nsLi.appendChild(okrTreeKids(roots, cyc, objs));
+    if(roots.length) nsLi.appendChild(okrTreeKids(roots, cyc, objs, true));   /* company level: always side by side */
     top.appendChild(nsLi);
   } else {
     roots.forEach(function(r){ top.appendChild(okrTreeNode(r, cyc, objs)); });
@@ -11786,12 +11786,12 @@ function renderOkrTree(cyc, wrap){
     wrap.appendChild(add);
   }
 }
-/* children row. Objectives with nothing under them are stacked in one column
+/* children row. Objectives with nothing under them are stacked in one column (not at company level, flat)
    (left of their siblings) so the chart stays narrow enough to read in one view. */
-function okrTreeKids(kids, cyc, objs){
+function okrTreeKids(kids, cyc, objs, flat){
   var ul=document.createElement("ul");
   var leaves=kids.filter(function(k){ return !objs.some(function(o){ return o.alignsTo===k.id; }); });
-  if(leaves.length<2){ kids.forEach(function(k){ ul.appendChild(okrTreeNode(k, cyc, objs)); }); return ul; }
+  if(flat || leaves.length<2){ kids.forEach(function(k){ ul.appendChild(okrTreeNode(k, cyc, objs)); }); return ul; }
   var stack=document.createElement("ul"); stack.className="okrtree-stack";
   leaves.forEach(function(k){ stack.appendChild(okrTreeNode(k, cyc, objs)); });
   if(leaves.length===kids.length) return stack;
