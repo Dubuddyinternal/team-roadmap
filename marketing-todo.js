@@ -8,7 +8,7 @@
    (or with "👥 Who can see this" on the board). index.html decides that.
 
    DATA: mk.todos = [{ id, title, status:"todo"|"doing"|"done", who:[email],
-   due:"YYYY-MM-DD"|"", note, by:email, at:ISO, doneAt:ISO }], saved with
+   due:"YYYY-MM-DD"|"", note, photos:[link] (sent with it in Slack), by:email, at:ISO, doneAt:ISO }], saved with
    the space like Our messaging (opt.save → pushAll).
 
    index.html calls MTD.render(host, mk, opt) with
@@ -117,6 +117,8 @@ function card(t, ed){
   } else {
     h += '<div class="td-tt">'+esc(t.title || "Untitled")+'</div>';
     if(t.note) h += '<div class="td-nt">'+esc(t.note)+'</div>';
+    const ph = (Array.isArray(t.photos) ? t.photos : []).filter(u=> /^https:\/\//.test(u));
+    if(ph.length) h += '<div class="photo-strip">'+ph.map(u=> '<a href="'+esc(u)+'" target="_blank" rel="noopener"><img src="'+esc(u)+'" alt="Photo" loading="lazy"></a>').join("")+'</div>';
     h += '<div class="td-meta">'+(t.who || []).map(av).join("")
       + '<span class="td-sp"></span>'
       + (t.due ? '<span class="td-due'+(late ? " late" : "")+'" title="Due">📅 '+esc(fmtDue(t.due))+'</span>' : '')
@@ -162,7 +164,7 @@ function wire(){
       if(act === "next" && task){ setStatus(task, task.status === "todo" ? "doing" : "done"); save(); draw(); toast(task.status === "done" ? "✅ Done" : "⏳ In progress"); return; }
       return;
     }
-    if(task && OPEN !== task.id && canEdit() && !t.closest("input,select,textarea,label")){
+    if(task && OPEN !== task.id && canEdit() && !t.closest("input,select,textarea,label,a")){
       if(OPEN){ save(); }
       OPEN = task.id; draw();
       const ta = HOST.querySelector('.td-card.open .td-t'); if(ta) setTimeout(()=>{ ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }, 0);
