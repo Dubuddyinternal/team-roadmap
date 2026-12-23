@@ -23933,19 +23933,15 @@ function kimOpenAt(i){ return i===0 || kimDone(KIM_GAMES[i-1].n); }
    The app holds the structure: sections, department, owner, the "why",
    Official status, review dates and the Start-here reading path.        */
 var DOCLIB = (typeof DOCLIB!=="undefined" && DOCLIB) ? DOCLIB : { links:[], read:{} };   /* never reset data loaded earlier */
-var DL_SECTIONS = [
-  ["start",  "🏠", "Start here",      "Read these first, in this order. Mark each one when you have read it."],
+var DL_SECTIONS = [   /* just three sections; docs from the old ones (Start here, Planning, Decision log, Everything else) now sit in Meetings & MoMs */
   ["how",    "📜", "Our rules",       "Our set of rules and configurations — how we do things here, and why."],
-  ["meet",   "🗓", "Meetings & MoMs", "Meeting notes and minutes. One doc per recurring meeting, or one per meeting."],
-  ["plan",   "🎯", "Planning",        "Quarterly plans, roadmaps and OKR documents."],
-  ["decide", "⚖️", "Decision log",    "What we decided, why, and what we chose not to do."],
   ["video",  "🎥", "Training videos", "Loom and YouTube walkthroughs. They play right here."],
-  ["more",   "📎", "Everything else", "Useful links that don’t fit a section yet."]
+  ["meet",   "🗓", "Meetings & MoMs", "Meeting notes and minutes — and every other doc that isn't a rule or a video."]
 ];
 var DL_STALE_DAYS = 90;
-var dlFilter = "all", dlView = { kind:"sec", id:"start" }, dlEditId = null, dlShowTeam = false;
+var dlFilter = "all", dlView = { kind:"sec", id:"how" }, dlEditId = null, dlShowTeam = false;
 
-function dlSec(id){ for(var i=0;i<DL_SECTIONS.length;i++){ if(DL_SECTIONS[i][0]===id) return DL_SECTIONS[i]; } return DL_SECTIONS[DL_SECTIONS.length-1]; }
+function dlSec(id){ for(var i=0;i<DL_SECTIONS.length;i++){ if(DL_SECTIONS[i][0]===id) return DL_SECTIONS[i]; } return DL_SECTIONS[2]; }   /* anything else → Meetings & MoMs */
 function normalizeDoclib(d){
   d = (d && typeof d==="object") ? d : {};
   d.links = Array.isArray(d.links) ? d.links.filter(function(l){ return l && (l.url || l.kind==="page"); }) : [];   /* kind:"page" = a document written in the wiki (wiki-docs.js) */
@@ -23957,7 +23953,7 @@ function normalizeDoclib(d){
     l.people = Array.isArray(l.people) ? l.people : [];
     if(l.kind==="page"){ l.url=""; l.html = typeof l.html==="string" ? l.html : ""; }
     l.title = (l.title||"").trim() || (l.kind==="page" ? "Untitled document" : dlGuessTitle(l.url));
-    if(secIds.indexOf(l.section)<0) l.section = l.kind==="page" ? "more" : (dlIsVideo(l.url) ? "video" : "more");
+    if(secIds.indexOf(l.section)<0) l.section = l.kind!=="page" && dlIsVideo(l.url) ? "video" : "meet";   /* old / unknown sections → Meetings & MoMs */
     if(!l.why && l.note){ l.why = l.note; delete l.note; }          /* older links: the note becomes the reason */
     l.official = !!l.official;
     if(!l.owner) l.owner = l.by || "";
@@ -24099,10 +24095,9 @@ function dlRenderNav(){
   var searching=!!dlQuery();
   DL_SECTIONS.forEach(function(sc){
     var n=vis.filter(function(l){ return l.section===sc[0]; }).length;
-    if(sc[0]==="more" && !n) return;
     nav.appendChild(dlNavBtn(sc[1]+"  "+sc[2], n, !searching && dlView.kind==="sec" && dlView.id===sc[0], function(){ dlView={kind:"sec",id:sc[0]}; $("dl-q").value=""; renderDocLib(); }));
   });
-  var units=dlUnits(), utmNavDone=false;
+  var units=[], utmNavDone=false;   /* Departments & teams list taken out of the nav — only the three sections (search still finds a department's docs) */
   if(units.length){
     var h=document.createElement("div"); h.className="dl-navh"; h.textContent="Departments & teams"; nav.appendChild(h);
     units.forEach(function(u){
@@ -24308,7 +24303,7 @@ function dlSaveDialog(){
   var people=ppGet("dlpp");
   if(acc==="people" && !people.length){ toast("Pick at least one person, or choose Everyone"); return; }
   var rec = dlEditId ? DOCLIB.links.find(function(x){ return x.id===dlEditId; }) : null;
-  var sec=$("dl-f-sec").value || "more";
+  var sec=$("dl-f-sec").value || "meet";
   var isNew = !rec;
   if(!rec){
     rec={ id:"dl-"+Math.random().toString(36).slice(2,9), by:dlMe(), at:dlToday() };
