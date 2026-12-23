@@ -4996,7 +4996,6 @@ body.rmg-busy,body.rmg-busy *{user-select:none!important;cursor:grabbing!importa
       <button class="corner-nav ghost" id="nav-a">Workspace</button>
       <button class="corner-nav" id="nav-b">OKRs</button>
       <button class="corner-nav ghost" id="nav-c">Our Product</button>
-      <button class="corner-nav ghost" id="nav-d">My Team</button>
       <button class="corner-nav ghost" id="nav-e">Docs</button>
       <button class="corner-nav ghost" id="nav-f">📊 Scorecard</button>
       <button class="corner-nav ghost" id="nav-g">🎧 Service</button>
@@ -5108,6 +5107,7 @@ body.rmg-busy,body.rmg-busy *{user-select:none!important;cursor:grabbing!importa
       <button class="acct-item" id="acct-teams">⌂ Switch team</button>
       <button class="acct-item" id="acct-profile">👤 My profile</button>
       <button class="acct-item" id="acct-perf">📈 My Performance</button>
+      <button class="acct-item" id="acct-team">👥 My Team</button>
       <button class="acct-item" id="acct-hr">🗂️ My HR file</button>
       <button class="acct-item" id="acct-play">🎮 Let’s Play</button>
       <button class="acct-item" id="acct-doclib">📚 Our Wiki</button>
@@ -26401,7 +26401,7 @@ if($("nav-c")){ $("nav-c").onclick = openProduct; }
 if($("pp-back")){ $("pp-back").onclick = closeProduct; }
 if($("pp-dlg-cancel")){ $("pp-dlg-cancel").onclick = ppCloseDialog; }
 if($("pp-dlg-save")){ $("pp-dlg-save").onclick = function(){ if(ppDlgSave) ppDlgSave(); }; }
-if($("nav-d")){ $("nav-d").onclick = openTeam; }
+if($("acct-team")){ $("acct-team").onclick = function(){ $("account-overlay").classList.remove("show"); openTeam(); }; }   /* 👥 My Team: in the account menu now */
 if($("nav-e")){ $("nav-e").onclick = openDocs; }
 if($("nav-f")){ $("nav-f").onclick = openScorecard; }
 if($("sc-back")){ $("sc-back").onclick = closeScorecard; }
