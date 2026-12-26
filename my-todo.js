@@ -67,7 +67,8 @@
    A task: { id, title, group, start, end, done, note, ref }
      📥 Assigned to me also lists every row on a space's own 🗓 Timeline whose
    👤 Owner is me (Product Roadmap, process, marketing, Engineering…), with
-   the row's dates — the owner, not the space's admins.
+   the row's dates — the owner, not the space's admins — and every 🎯 OKR
+   initiative I own (under a key result, any cycle), in a group "OKRs".
 
    ref = { k:"asg", key } — an "assigned to me" card (todoAssigned keys)
          | { k:"tid", tid } — any item on a board (allTasks registry)
@@ -369,7 +370,20 @@ function todoAssigned() {
         open: function () { view = "horizon"; activeCspace = cs.id; horizonView = mine ? "fill" : "check"; renderAll(); } });
     });
   });
-  // (OKR objectives / key results are left out on purpose — they live on the OKRs page)
+  // 🚀 OKR initiatives I own, any cycle (index.html okrInits). Objectives / key results are left out on purpose — they live on the OKRs page
+  ((typeof OKRS !== "undefined" && OKRS && OKRS.cycles) || []).forEach(function (c) {
+    (c.objectives || []).forEach(function (ob) {
+      (ob.krs || []).forEach(function (k, n) {
+        okrInits(k).forEach(function (x) {
+          if (!me.email || !(x.owners || []).some(function (e) { return String(e).toLowerCase() === me.email; })) return;
+          out.push({ key: "init:" + x.id, hat: "ceo", icon: "🎯", src: "OKRs", title: x.title, where: "KR" + (n + 1) + " " + k.title,
+            board: "OKRs · " + ob.title + " · KR" + (n + 1), status: x.st === "done" ? "Done" : x.st === "progress" ? "In progress" : "To do",
+            col: x.st === "done" ? "done" : x.st === "progress" ? "progress" : "todo", due: todoISO(x.due),
+            write: null, open: function () { okrInitGoto(x.id); } });
+        });
+      });
+    });
+  });
   // roadmap module tasks (owner typed as a name) — product work
   var walkMod = function (m, path, label) {
     var leaf = function (t, trail) {
