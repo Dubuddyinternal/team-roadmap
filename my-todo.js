@@ -725,11 +725,12 @@ function todoGroupFor(name) {
   return g.id;
 }
 function todoEditTask(t, S) {
-  var i = todoInfo(t, S);
+  var i = todoInfo(t, S), lvl0 = todoTaskLvl(t);
   var fields = [];
   if (!t.ref) fields.push({ k: "title", label: "Task", type: "text", value: t.title || "" });
   fields.push(
     { k: "group", label: todoMode === "board" ? "Tag" : "Group", type: "select", value: t.group, opts: TODO.planner.groups.map(function (g) { return [g.id, g.name]; }), show: function () { return !t.parent; } },
+    { k: "lvl", label: "Board", type: "select", value: lvl0, opts: TODO_LEVELS, show: function () { return !t.parent; } },
     { k: "start", label: "Starts", type: "date", value: t.start, half: true },
     { k: "end", label: todoIsLog(t.group) ? "Finished on" : "Done by", type: "date", value: t.end, half: true },
     { k: "type", label: "Type — what it needs from you", type: "select", value: t.type || "", opts: [["", "— no type —"]].concat(TODO_TYPES.map(function (y) { return [y.k, y.i + " " + y.l + " — " + y.need]; })) },
@@ -751,7 +752,7 @@ function todoEditTask(t, S) {
     if (v.end < v.start) { toast("“Done by” is before the start"); return false; }
     var wasDone = !!t.done;
     if (!t.parent && v.group) { t.group = v.group; todoKids(t).forEach(function (k) { k.group = t.group; }); }
-    if (t.start !== v.start || t.end !== v.end) delete t.lvl;
+    if (!t.parent && (todoMode === "board" || v.lvl !== lvl0)) t.lvl = v.lvl;   // new dates don't move a card to another board; Board does
     t.start = v.start; t.end = v.end;
     if (v.type) t.type = v.type; else delete t.type;
     if (v.done === "progress") t.prog = true; else delete t.prog;
@@ -837,7 +838,7 @@ function todoPickAssigned() {
     var st = todoPlaceStart();
     ps.forEach(function (p) {
       var a = p.e.start || st, en = p.e.due && p.e.due >= a ? p.e.due : todoAddDays(a, 6);   // a timeline row keeps its own dates
-      todoNewTask(p.title, todoGroupFor(todoAsgSpace(p.e)), a, en, { k: "asg", key: p.id });   // in a group named after its space
+      todoOnBoard(todoNewTask(p.title, todoGroupFor(todoAsgSpace(p.e)), a, en, { k: "asg", key: p.id }));   // in a group named after its space
     });
     todoSave(); toast(ps.length + " placed on your plan — drag them to the right days");
   });
@@ -870,7 +871,7 @@ function todoPickRoadmaps() {
     var st = todoPlaceStart();
     ps.forEach(function (p) {
       var gid = todoGroupFor(p.m.name), a = p.it.start || st, b = p.it.end && p.it.end >= a ? p.it.end : a;
-      todoNewTask(p.title, gid, a, b, { k: "tid", tid: p.id, map: p.m.id });
+      todoOnBoard(todoNewTask(p.title, gid, a, b, { k: "tid", tid: p.id, map: p.m.id }));
     });
     todoSave(); toast(ps.length + " placed on your plan with their roadmap dates");
   }, true);
@@ -883,7 +884,7 @@ function todoPickBoards() {
     .map(function (x) { return { id: x.tid, title: x.task.title || x.task.name, sub: x.path, on: !!on[x.tid] }; });
   todoPickDialog("＋ From boards", "Pick from any board, roadmap or space — yours or nobody's yet (tasks with someone else as Owner aren't listed). The card itself doesn't change.", rows, function (ps) {
     var gid = todoGroupFor("From boards"), st = todoPlaceStart();
-    ps.forEach(function (p) { todoNewTask(p.title, gid, st, todoAddDays(st, 6), { k: "tid", tid: p.id }); });
+    ps.forEach(function (p) { todoOnBoard(todoNewTask(p.title, gid, st, todoAddDays(st, 6), { k: "tid", tid: p.id })); });
     todoSave(); toast(ps.length + " placed on your plan — drag them to the right days");
   }, true);
 }
@@ -1092,8 +1093,10 @@ function todoQuickInput(gid, add, ph) {
 }
 
 /* ---------- 📋 Board: To do · In progress · Done (every level) ----------
-   The plan as a Kanban for the Quarter / Month / Week / Day it's looking at:
-   whatever runs in that window, plus anything still open from before. Groups
+   Quarter, Month, Week and Day are four separate boards, each with its own
+   To do / In progress / Done: a card is on one of them only (todoTaskLvl), and
+   "Board" in its edit window moves it to another. A board shows its cards that
+   run in the window it's looking at, plus any still open from before. Groups
    are no longer rows — each card just carries its group as a coloured tag
    (CEO, Product, Learning…); click the tag to change it, filter by it above.
    Drag a card to another column (or use its ⋯) to move it; In progress is
@@ -1121,15 +1124,16 @@ function todoMoveTo(t, col, S) {
   }
   todoSave();
 }
-// the tasks a window's board shows: top-level ones that run in it, and open ones left over from before
-// which level a task belongs to: the one it was added on (t.lvl), else by how long it runs —
+// which board a task is on: the one it was added on or moved to (t.lvl), else by how long it runs —
 // one day → day, up to a week → week, up to a month → month, longer → quarter
-var TODO_LVL_N = { day: 0, week: 1, month: 2, quarter: 3 };
 function todoTaskLvl(t) {
-  if (t.lvl && TODO_LVL_N[t.lvl] != null) return t.lvl;
+  if (TODO_LEVELS.some(function (L) { return L[0] === t.lvl; })) return t.lvl;
   var days = Math.round((new Date(t.end + "T00:00:00Z") - new Date(t.start + "T00:00:00Z")) / 864e5) + 1;
   return days <= 1 ? "day" : days <= 7 ? "week" : days <= 31 ? "month" : "quarter";
 }
+// something picked while a board is open goes on that board, whatever its dates
+function todoOnBoard(t) { if (todoMode === "board") t.lvl = todoLevel; return t; }
+// the tasks a window's board shows: that board's own top-level ones that run in it, and open ones left over from before
 function todoBoardTasks(S, W) {
   var today = todoToday(), ids = {};
   TODO.planner.tasks.forEach(function (t) { ids[t.id] = 1; });
@@ -1138,7 +1142,7 @@ function todoBoardTasks(S, W) {
     if (t.arch) return false;   // cleared off the board — still in 📜 Done history
     if (todoGone(t, S)) return false;
     if (todoTagFilter && t.group !== todoTagFilter) return false;
-    if (TODO_LVL_N[todoTaskLvl(t)] > TODO_LVL_N[todoLevel]) return false;   // a week / month / quarter task stays on that board, not on a shorter one
+    if (todoTaskLvl(t) !== todoLevel) return false;   // four separate boards: a Day task is only on Day, a Quarter one only on Quarter
     var dn = todoInfo(t, S).done, end = todoEnd(t, dn);
     if (t.start <= W.to && end >= W.from) return true;
     if (dn && t.doneOn && t.doneOn >= W.from && t.doneOn <= W.to) return true;   // finished in this window
@@ -1245,8 +1249,7 @@ function todoBoard(S) {
       body.appendChild(todoClosable(todoQuickInput("col:" + C[0], function (v) {
         var gid = todoTagFilter || (TODO.planner.groups.find(function (g) { return g.kind !== "log"; }) || TODO.planner.groups[0]).id;
         var st = todoPlaceStart(), en = todoLevel === "day" ? st : (W.to < st ? st : W.to);
-        var t = todoNewTask(v, gid, st, todoIsLog(gid) ? st : en);
-        t.lvl = todoLevel;
+        var t = todoOnBoard(todoNewTask(v, gid, st, todoIsLog(gid) ? st : en));
         if (C[0] === "progress") t.prog = true;
         if (C[0] === "done") { todoSetDone(t, true); t.doneOn = todoToday(); }
       }, "＋ Add to " + C[1] + "…"), function () { todoColAdd = null; }));
