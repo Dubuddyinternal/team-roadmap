@@ -3492,6 +3492,27 @@ body.rmg-busy,body.rmg-busy *{user-select:none!important;cursor:grabbing!importa
 .okr-kract{margin-left:5px;min-width:26px;text-align:center;font-size:12px;line-height:1.15}
 .okr-kract:hover{border-color:var(--indigo);color:var(--indigo)}
 .okr-krdel:hover{border-color:#C9372C;color:#C9372C}
+/* 🚀 initiatives: the work under a key result (org tree + board) */
+.okri{margin-top:8px;padding-left:9px;border-left:2px solid var(--line-strong);text-align:left}
+.okri-h{border:none;background:none;padding:0;font-family:var(--mono);font-size:9.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);cursor:pointer}
+.okri-h:hover{color:var(--indigo)}
+.okri-r{display:flex;align-items:flex-start;gap:7px;margin-top:7px}
+.okri-s{flex:none;width:15px;height:15px;margin-top:1px;padding:0;border:1.5px solid var(--muted);border-radius:50%;background:var(--card);color:#fff;font-size:9px;line-height:12px;font-weight:700;text-align:center;cursor:pointer}
+.okri-s:disabled{cursor:default}
+.okri-s:not(:disabled):hover{border-color:var(--indigo)}
+.okri-r.progress .okri-s{border-color:var(--progress);background:linear-gradient(90deg,var(--progress) 50%,var(--card) 50%)}
+.okri-r.done .okri-s{border-color:var(--done);background:var(--done)}
+.okri-x{flex:1;min-width:0}
+.okri-t{display:block;width:100%;border:none;background:none;padding:0;text-align:left;font-family:var(--disp);font-size:11.5px;line-height:1.35;color:var(--ink,#172B4D);overflow-wrap:anywhere}
+button.okri-t{cursor:pointer}
+button.okri-t:hover{color:var(--indigo)}
+.okri-r.done .okri-t{color:var(--muted);text-decoration:line-through}
+.okri-m{font-size:10.5px;color:var(--muted);margin-top:1px}
+.okri-m .late{color:var(--blocked);font-weight:600}
+.okri-d{flex:none;border:none;background:none;padding:0 2px;font-size:13px;line-height:1.2;color:var(--muted);opacity:.45;cursor:pointer}
+.okri-d:hover{opacity:1;color:#C9372C}
+.okri-add{display:block;border:none;background:none;color:var(--indigo);font-size:11px;font-weight:600;cursor:pointer;padding:6px 0 0;text-align:left;font-family:var(--disp)}
+.okri-add:hover{text-decoration:underline}
 .okrb-krupd{margin-top:5px;border:1px solid var(--line-strong);background:var(--card);border-radius:6px;padding:2px 9px;font-size:10.5px;cursor:pointer;color:var(--muted);font-family:var(--disp)}
 .okrb-krupd:hover{border-color:var(--indigo);color:var(--indigo)}
 .okrb-kradd{border:none;background:none;color:var(--indigo);font-size:11px;font-weight:600;cursor:pointer;padding:2px 0;text-align:left;font-family:var(--disp)}
@@ -7650,7 +7671,11 @@ function okrImportApply(){
   saveOkrs();
   toast("Imported "+res.count+" objective(s)");
 }
-function saveOkrs(){ OKRS.updated = todayStr(); renderAll(); pushAll(); }
+function saveOkrs(){
+  // once an objective's key results have ids (see okrKrIds), a new one gets its own too
+  (OKRS.cycles||[]).forEach(function(c){ (c.objectives||[]).forEach(function(ob){ if((ob.krs||[]).some(function(k){ return k.id; })) okrKrIds(ob); }); });
+  OKRS.updated = todayStr(); renderAll(); pushAll();
+}
 function syncContentSpaces(){
   // Educational Content sections live directly under SPACES — one content-space per section
   CSPACES.list = CSPACES.list || [];
@@ -11826,7 +11851,7 @@ function okrTreeNode(ob, cyc, objs, flat){
     +'<span class="okrtree-pct '+scoreClass(p)+'">'+p+'%'+(auto?' <em>auto</em>':'')+'</span></div>';
   // KR expander
   if(ob.krs && ob.krs.length){
-    var tg=document.createElement("button"); tg.className="okrtree-krtg"; tg.textContent=(krExpanded?'▾':'▸')+' Key results ('+ob.krs.length+')';
+    var tg=document.createElement("button"); tg.className="okrtree-krtg"; tg.textContent=(krExpanded?'▾':'▸')+' Key results ('+ob.krs.length+')'+(okrInitCount(ob)?' · '+okrInitWord(okrInitCount(ob)):'');
     tg.onclick=function(e){ e.stopPropagation(); okrTreeKrToggle(ob.id); };
     card.appendChild(tg);
     if(krExpanded){
@@ -11837,6 +11862,7 @@ function okrTreeNode(ob, cyc, objs, flat){
           +'<div class="okrtree-kr-bar"><i style="width:'+pc+'%;background:'+scoreColor(pc)+'"></i></div>'
           +'<div class="okrtree-kr-fig"><b>'+fmt(kr.current)+'</b> / '+fmt(kr.target)+' '+mtEsc(kr.unit||"")+' · '+pc+'%</div>';
         if(canEdit){ var up=document.createElement("button"); up.className="okrtree-krupd"; up.textContent="Update"; up.onclick=function(e){ e.stopPropagation(); openDialog("Update: "+kr.title, kr, function(v){ if(kr.start===undefined) kr.start=Number(kr.current)||0; kr.current=Number(v.current)||0; saveOkrs(); toast("Updated"); }, {hideTitle:true, metric:true, simple:true}); }; row.appendChild(up); okrKrActBtns(row, kr, ob, ki, "okrtree-krupd"); }
+        var ib=okrInitBox(ob, kr, ki); if(ib) row.appendChild(ib);
         kb.appendChild(row);
       });
       if(canEdit){ var addkr=document.createElement("button"); addkr.className="okrtree-kradd"; addkr.textContent="＋ Add key result"; addkr.onclick=function(e){ e.stopPropagation(); openDialog("New key result", {current:0,target:100,unit:"%"}, function(v){ var kr={title:v.title,current:Number(v.current)||0,target:Number(v.target)||0,unit:v.unit}; if(v.owners && v.owners.length) kr.owners=v.owners.slice(); if(v.note)kr.note=v.note; if(v.invert){kr.invert=true;kr.start=Number(v.current)||0;} ob.krs.push(kr); saveOkrs(); toast("Key result added"); }, {metric:true, owners:true}); }; kb.appendChild(addkr); }
@@ -11959,10 +11985,10 @@ function okrPermSave(){
 var _okrBoardResizeBound=false;
 function okrOwnsKr(ob){
   if(!SESSION || !ob || !ob.krs) return false;
-  return ob.krs.some(function(k){ return krOwners(k).indexOf(SESSION.email)>=0; });
+  return ob.krs.some(function(k){ return krOwners(k).indexOf(SESSION.email)>=0 || okrInits(k).some(function(x){ return okrInList(x.owners); }); });
 }
 function okrBoardScope(cyc){
-  // returns the id-set to show: what I own (objective OR one of its key results),
+  // returns the id-set to show: what I own (objective OR one of its key results or initiatives),
   // plus its parent chain and direct children so it still reads in context.
   var objs=cyc.objectives;
   if(!okrBoardMine || !SESSION) return null; // null = show all
@@ -12198,7 +12224,7 @@ function okrEditKr(kr, ob){
 }
 function okrDelKr(ob, ki){
   var kr = ob && ob.krs ? ob.krs[ki] : null; if(!kr) return;
-  if(typeof confirm==="function" && !confirm("Delete key result \u201c"+kr.title+"\u201d?")) return;
+  if(typeof confirm==="function" && !confirm("Delete key result \u201c"+kr.title+"\u201d?"+(okrInits(kr).length?" Its "+okrInitWord(okrInits(kr).length)+(okrInits(kr).length===1?" goes":" go")+" too.":""))) return;
   ob.krs.splice(ki,1); saveOkrs(); toast("Key result deleted");
 }
 function okrKrActBtns(row, kr, ob, ki, cls){
@@ -12208,6 +12234,66 @@ function okrKrActBtns(row, kr, ob, ki, cls){
   var dl=document.createElement("button"); dl.className=cls+" okr-kract okr-krdel"; dl.textContent="\u00D7"; dl.title="Delete key result";
   dl.onclick=function(e){ e.stopPropagation(); okrDelKr(ob, ki); };
   row.appendChild(dl);
+}
+/* ---- 🚀 initiatives: the work a key result needs ----------------------------
+   kr.inits = [{ id, title, owners:[email], due:"YYYY-MM-DD", note, st:"progress"|"done" }]   (no st = to do)
+   The key result's % stays its own number: finishing initiatives doesn't change it.
+   A key result gets an id with its first initiative, so two people's saves are combined one by one (merge3). */
+var okrInitFold = {};   // key result id -> its initiatives are folded away (this session)
+function okrInits(kr){ return (kr && Array.isArray(kr.inits)) ? kr.inits : []; }
+function okrInitCount(ob){ return (ob.krs||[]).reduce(function(n,k){ return n+okrInits(k).length; }, 0); }
+function okrInitWord(n){ return n+" initiative"+(n===1?"":"s"); }
+function okrKrIds(ob){ (ob.krs||[]).forEach(function(k){ if(!k.id) k.id=okrOrgId("kr"); }); }
+// the roles the database lets save OKRs (can_write_section)
+function okrMaySave(){ return ["edit","comment","delete","spaces","okr_structure","module_vision"].some(function(p){ return hasPerm(p); }); }
+function okrInitCanEdit(ob, kr){ return okrCanEdit(ob) || (okrInList(krOwners(kr)) && okrMaySave()); }
+function okrInitDialog(ob, kr, ki, it){
+  openDialog((it?"Edit initiative":"New initiative")+" · KR"+(ki+1), it ? { title:it.title, owners:it.owners, duedate:it.due, note:it.note } : { owners:krOwners(kr) }, function(v){
+    var x = it || { id:okrOrgId("in") };
+    x.title = v.title;
+    if(v.owners && v.owners.length) x.owners = v.owners.slice(); else delete x.owners;
+    if(v.duedate) x.due = v.duedate; else delete x.due;
+    if(v.note) x.note = v.note; else delete x.note;
+    if(!it){ kr.inits = okrInits(kr).concat([x]); okrKrIds(ob); delete okrInitFold[kr.id]; }
+    saveOkrs(); toast(it ? "Initiative updated" : "Initiative added");
+  }, { titleLabel:"Initiative", owners:true, duedate:true });
+}
+/* the block under one key result: a round button for the state, the title (click to edit), who and by when */
+function okrInitBox(ob, kr, ki){
+  var list=okrInits(kr), canEdit=okrInitCanEdit(ob, kr);
+  if(!list.length && !canEdit) return null;
+  var box=document.createElement("div"); box.className="okri";
+  var mk=function(tag, cls, txt, fn){ var e=document.createElement(tag); e.className=cls; if(txt!=null) e.textContent=txt; if(fn) e.onclick=function(ev){ ev.stopPropagation(); fn(); }; return e; };
+  var folded=!!(kr.id && okrInitFold[kr.id]);
+  if(list.length){
+    var done=list.filter(function(x){ return x.st==="done"; }).length;
+    var h=mk("button","okri-h",(folded?"▸":"▾")+" Initiatives "+done+"/"+list.length, function(){ if(folded) delete okrInitFold[kr.id]; else okrInitFold[kr.id]=true; renderAll(); });
+    h.title=done+" of "+list.length+" done"; box.appendChild(h);
+  }
+  if(!folded) list.forEach(function(it){
+    var st = it.st==="done" ? "done" : it.st==="progress" ? "progress" : "todo";
+    var names={ todo:"To do", progress:"In progress", done:"Done" }, next={ todo:"progress", progress:"done", done:"todo" }[st];
+    var r=mk("div","okri-r "+st);
+    var b=mk("button","okri-s", st==="done"?"✓":"", function(){ if(next==="todo") delete it.st; else it.st=next; saveOkrs(); });
+    var canTick = canEdit || (okrInList(it.owners) && okrMaySave());
+    b.disabled=!canTick; b.title=names[st]+(canTick?" — click for "+names[next]:""); b.setAttribute("aria-label", it.title+": "+b.title);
+    var x=mk("div","okri-x");
+    var t = canEdit ? mk("button","okri-t",it.title,function(){ okrInitDialog(ob, kr, ki, it); }) : mk("div","okri-t",it.title);
+    var note=it.note ? (window.RT ? RT.plain(it.note) : it.note) : "";
+    t.title=[note, canEdit?"Click to edit":""].filter(Boolean).join("\n"); x.appendChild(t);
+    var who=(it.owners||[]).map(okrOwnerName).filter(Boolean).join(", ");
+    if(who || it.due || note){
+      var m=mk("div","okri-m",who), late=it.due && st!=="done" && it.due<todoToday();
+      if(it.due) m.appendChild(mk("span",late?"late":"",(who?" · ":"")+(late?"was due ":"due ")+fmtD(it.due)));
+      if(note){ var ni=mk("span","",(m.textContent?" · ":"")+"📝"); ni.title=note; m.appendChild(ni); }
+      x.appendChild(m);
+    }
+    r.append(b, x);
+    if(canEdit){ var d=mk("button","okri-d","×",function(){ if(!confirm("Delete initiative “"+it.title+"”?")) return; kr.inits=okrInits(kr).filter(function(y){ return y!==it; }); if(!kr.inits.length) delete kr.inits; saveOkrs(); toast("Initiative deleted"); }); d.title="Delete initiative"; r.appendChild(d); }
+    box.appendChild(r);
+  });
+  if(canEdit && !folded) box.appendChild(mk("button","okri-add","＋ Add initiative",function(){ okrInitDialog(ob, kr, ki, null); }));
+  return box;
 }
 function okrBoardCard(ob, cyc, objs){
   var card=document.createElement("div"); card.className="okrb-card"; card.id="okrb-"+ob.id;
@@ -12233,7 +12319,7 @@ function okrBoardCard(ob, cyc, objs){
 
   // KR expander
   if(ob.krs && ob.krs.length){
-    var tg=document.createElement("button"); tg.className="okrb-krtg"; tg.textContent=ob.krs.length+" key result"+(ob.krs.length>1?"s":"")+" "+(krExpanded?"▾":"▸");
+    var tg=document.createElement("button"); tg.className="okrb-krtg"; tg.textContent=ob.krs.length+" key result"+(ob.krs.length>1?"s":"")+(okrInitCount(ob)?" · "+okrInitWord(okrInitCount(ob)):"")+" "+(krExpanded?"▾":"▸");
     tg.onclick=function(e){ e.stopPropagation(); okrTreeKrToggle(ob.id); };
     card.appendChild(tg);
     if(krExpanded){
@@ -12244,6 +12330,7 @@ function okrBoardCard(ob, cyc, objs){
           +'<div class="okrb-kr-bar"><i style="width:'+pc+'%;background:'+scoreColor(pc)+'"></i></div>'
           +'<div class="okrb-kr-fig"><b>'+fmt(kr.current)+'</b> / '+fmt(kr.target)+' '+mtEsc(kr.unit||"")+' · '+pc+'%</div>';
         if(canEdit){ var up=document.createElement("button"); up.className="okrb-krupd"; up.textContent="Update"; up.onclick=function(e){ e.stopPropagation(); openDialog("Update: "+kr.title, kr, function(v){ if(kr.start===undefined) kr.start=Number(kr.current)||0; kr.current=Number(v.current)||0; saveOkrs(); toast("Updated"); }, {hideTitle:true, metric:true, simple:true}); }; r.appendChild(up); okrKrActBtns(r, kr, ob, ki, "okrb-krupd"); }
+        var ib=okrInitBox(ob, kr, ki); if(ib) r.appendChild(ib);
         kb.appendChild(r);
       });
       if(canEdit){ var ak=document.createElement("button"); ak.className="okrb-kradd"; ak.textContent="＋ Add key result"; ak.onclick=function(e){ e.stopPropagation(); openDialog("New key result",{current:0,target:100,unit:"%"},function(v){ var kr={title:v.title,current:Number(v.current)||0,target:Number(v.target)||0,unit:v.unit}; if(v.owners && v.owners.length) kr.owners=v.owners.slice(); if(v.invert){kr.invert=true;kr.start=Number(v.current)||0;} ob.krs.push(kr); saveOkrs(); toast("Key result added"); }, {metric:true, owners:true}); }; kb.appendChild(ak); }
@@ -12316,7 +12403,7 @@ function renderContentOkr(){
     var b=document.createElement('button');
     b.className='okrb-fbtn'+((m[0]==='mine')===okrBoardMine?' on':'');
     b.textContent=m[1];
-    b.title = m[0]==='mine' ? 'Only objectives and key results you own' : 'Everything in this cycle';
+    b.title = m[0]==='mine' ? 'Only objectives, key results and initiatives you own' : 'Everything in this cycle';
     b.onclick=function(){ okrBoardMine=(m[0]==='mine'); renderAll(); };
     _seg.appendChild(b);
   });
