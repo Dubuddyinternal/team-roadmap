@@ -12258,6 +12258,19 @@ function okrInitDialog(ob, kr, ki, it){
     saveOkrs(); toast(it ? "Initiative updated" : "Initiative added");
   }, { titleLabel:"Initiative", owners:true, duedate:true });
 }
+/* open the OKRs page at one initiative (from a To-do) */
+function okrInitGoto(id){
+  var hit=null;
+  (OKRS.cycles||[]).forEach(function(c){ (c.objectives||[]).forEach(function(ob){ (ob.krs||[]).forEach(function(k){ if(okrInits(k).some(function(x){ return x.id===id; })) hit={c:c, ob:ob, k:k}; }); }); });
+  if(!hit){ toast("That initiative no longer exists"); return; }
+  view="okr"; activeCycle=hit.c.key; okrBoardMine=false; okrUnitFClear();
+  okrTreeExpanded[hit.ob.id]=true; delete okrInitFold[hit.k.id];
+  renderAll();
+  setTimeout(function(){
+    var el=document.querySelector('.okri-r[data-init="'+id+'"]'); if(!el) return;
+    el.scrollIntoView({block:"center", inline:"center"}); el.classList.add("okr-flash"); setTimeout(function(){ el.classList.remove("okr-flash"); }, 1200);
+  }, 60);
+}
 /* the block under one key result: a round button for the state, the title (click to edit), who and by when */
 function okrInitBox(ob, kr, ki){
   var list=okrInits(kr), canEdit=okrInitCanEdit(ob, kr);
@@ -12273,7 +12286,7 @@ function okrInitBox(ob, kr, ki){
   if(!folded) list.forEach(function(it){
     var st = it.st==="done" ? "done" : it.st==="progress" ? "progress" : "todo";
     var names={ todo:"To do", progress:"In progress", done:"Done" }, next={ todo:"progress", progress:"done", done:"todo" }[st];
-    var r=mk("div","okri-r "+st);
+    var r=mk("div","okri-r "+st); r.dataset.init=it.id;
     var b=mk("button","okri-s", st==="done"?"✓":"", function(){ if(next==="todo") delete it.st; else it.st=next; saveOkrs(); });
     var canTick = canEdit || (okrInList(it.owners) && okrMaySave());
     b.disabled=!canTick; b.title=names[st]+(canTick?" — click for "+names[next]:""); b.setAttribute("aria-label", it.title+": "+b.title);
