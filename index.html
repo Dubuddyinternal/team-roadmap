@@ -1556,6 +1556,14 @@ body.cx-hero #rm-title,body.cx-hero #rm-subtitle{display:none}
 .td-idea-k{font-size:16px;line-height:1.4;flex:none}
 .td-idea-b{flex:1;min-width:0}
 .td-idea-t{font-size:14px;line-height:1.5;white-space:pre-wrap;word-break:break-word}
+.td-list{display:flex;flex-direction:column;gap:2px}
+.td-list-i{display:flex;align-items:flex-start;gap:9px;padding:2px 0;font-size:14px;line-height:1.5;cursor:pointer}
+.td-list-i input{flex:none;width:16px;height:16px;margin:3px 0 0;accent-color:var(--indigo);cursor:pointer}
+.td-list-i span{min-width:0;word-break:break-word}
+.td-list-i.done span{color:var(--muted);text-decoration:line-through}
+.td-list-add{width:100%;box-sizing:border-box;border:0;border-bottom:1px solid transparent;background:none;padding:3px 0 3px 25px;font:inherit;font-size:13.5px;color:var(--ink)}
+.td-list-add::placeholder{color:var(--muted);opacity:.75}
+.td-list-add:focus{outline:none;border-bottom-color:var(--indigo)}
 .td-idea-m{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:3px;font-family:var(--mono);font-size:10.5px;color:var(--muted)}
 .td-idea-on{color:var(--indigo);font-weight:600}
 .td-idea-again{color:var(--blocked);font-weight:600}
