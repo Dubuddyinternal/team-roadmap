@@ -62,6 +62,8 @@
    marked "✔ Solved" (x.solved: ISO time). Type (or speak, with the mic) and press Enter; each is kept with
    its time, newest first, grouped by day, pinned ones on top. Filter by
    kind, search, edit, pin, delete, or "→ Plan it" to put it on My plan.
+   A ☑️ List is a thought with one thing per line, each with a tick box; ticked
+   ones are struck through (the line is kept as "✓ …" in its text).
    Stored in data.ideas: [{ id, text, kind, at (ISO time), pin, task, again, solved }].
 
    A task: { id, title, group, start, end, done, note, ref }
@@ -88,12 +90,13 @@
    dNum, dISO, fmtD, toast …).
    ===================================================================== */
 var TODO = { team: null, loaded: false, loading: false, local: false, why: null, whyMin: false, over: {}, planner: { groups: [], tasks: [] }, ideas: [], clock: { wake: "06:00", sleep: "22:00" }, sleepLog: {}, phase: null, temple: [], prayLog: {}, rest: {} };
-var TODO_IDEA_KINDS = [["idea", "💡", "Idea"], ["imagine", "🌌", "Imagination"], ["question", "❓", "Question"], ["note", "📝", "Note"], ["contention", "⚖️", "Contention"], ["recurring", "🔁", "Recurring issue"]];
+var TODO_IDEA_KINDS = [["idea", "💡", "Idea"], ["imagine", "🌌", "Imagination"], ["question", "❓", "Question"], ["note", "📝", "Note"], ["list", "☑️", "List"], ["contention", "⚖️", "Contention"], ["recurring", "🔁", "Recurring issue"]];
 var TODO_IDEA_SOLVABLE = ["contention", "recurring"];   // these two can be marked ✔ Solved
 var todoIdeaKind = "idea";     // the kind picked for the next one I write
 var todoIdeaFilter = "";       // "" = all, else a kind
 var todoIdeaQ = "";            // search text
 var todoIdeaEdit = null;       // id of the idea being edited in place
+var todoIdeaDraft = "";        // what's in the write box but not kept yet (ticking a list redraws the page)
 var todoTab = "plan";          // plan | why — the two tabs at the top
 var todoLevel = "quarter";     // quarter | month | week | day
 var todoAt = {};               // level -> the ISO day it is looking at (unset = around today)
@@ -1693,7 +1696,7 @@ function todoIdeaTime(iso) { var d = new Date(iso); return d.toLocaleTimeString(
 function todoIdeaPlan(x) {
   var groups = TODO.planner.groups;
   var put = function (gid) {
-    var title = x.text.split("\n")[0].slice(0, 140), t0 = todoToday();
+    var title = x.text.split("\n")[0].replace(x.kind === "list" ? TODO_LIST_DONE : "", "").slice(0, 140), t0 = todoToday();
     var t = todoNewTask(title, gid, t0, todoIsLog(gid) ? t0 : todoAddDays(t0, 6));
     if (x.text.length > title.length) t.note = x.text;
     x.task = t.id; todoSave(); toast("Put on My plan — “" + todoGroup(gid).name + "”");
@@ -1716,6 +1719,49 @@ function todoIdeaStore() {
     canDel: function () { return true; },
   };
 }
+/* ☑️ List: one thing per line; a ticked one starts with "✓ ". Being plain text, it also reads well if the
+   thought is changed to another kind, and the shared list needs nothing new in the database. */
+var TODO_LIST_DONE = /^\s*✓\s*/;
+function todoListItems(text) {
+  return String(text || "").split("\n").map(function (l) {
+    var done = TODO_LIST_DONE.test(l);
+    return { t: l.replace(TODO_LIST_DONE, "").replace(/^\s*[-•*]\s+/, "").trim(), done: done };   // a pasted "- milk" is just "milk"
+  }).filter(function (i) { return i.t; });
+}
+function todoListText(items) { return items.map(function (i) { return (i.done ? "✓ " : "") + i.t; }).join("\n"); }
+function todoListTick(n, t, done) {   // the same line again, even if lines were added or removed above it meanwhile
+  return function (items) { var i = items[n] && items[n].t === t ? items[n] : items.find(function (y) { return y.t === t; }); if (i) i.done = done; };
+}
+function todoListAdd(text) { var add = todoListItems(text); return function (items) { add.forEach(function (i) { items.push(i); }); }; }
+// change a list's lines: at once on screen; a shared one is then changed in its newest saved copy, so ticks made by both of us stay
+function todoListChange(x, change) {
+  var apply = function (text) { var items = todoListItems(text); change(items); return todoListText(items); }, ST = todoIdeaStore();
+  x.text = apply(x.text);
+  if (ST.shared) { renderAll(); todoSharedListSave(x.id, apply); } else ST.put(x);
+}
+// Enter in a list goes to the next line; Enter on an empty last line keeps it
+function todoListEnter(ev, box, keep) {
+  if (box.selectionStart < box.value.length || !/(^|\n)[ \t]*$/.test(box.value)) return;
+  ev.preventDefault(); if (box.value.trim()) keep();
+}
+function todoListBody(x) {
+  var box = todoEl("div", "td-list");
+  todoListItems(x.text).forEach(function (i, n) {
+    var l = todoEl("label", "td-list-i" + (i.done ? " done" : "")), cb = todoEl("input"); cb.type = "checkbox"; cb.checked = i.done;
+    cb.onchange = function () { todoListChange(x, todoListTick(n, i.t, cb.checked)); };
+    l.append(cb, todoEl("span", "", i.t)); box.appendChild(l);
+  });
+  var add = todoEl("input", "td-list-add"), key = "list:" + x.id; add.type = "text"; add.placeholder = "＋ Add to this list…"; add.dataset.nodictate = "1";
+  add.onkeydown = function (ev) {
+    if (ev.key === "Escape") { add.value = ""; add.blur(); return; }
+    if (ev.key !== "Enter" || ev.isComposing || !add.value.trim()) return;
+    todoQuickFocus = { key: key, until: Date.now() + 2000 };
+    todoListChange(x, todoListAdd(add.value));
+  };
+  if (todoQuickFocus && todoQuickFocus.key === key && Date.now() < todoQuickFocus.until) setTimeout(function () { add.focus(); }, 0);
+  box.appendChild(add);
+  return box;
+}
 function todoIdeaItem(x) {
   var K = todoIdeaKindOf(x.kind), ST = todoIdeaStore();
   var row = todoEl("div", "td-idea" + (x.pin ? " pin" : "") + (x.solved ? " solved" : ""));
@@ -1723,8 +1769,9 @@ function todoIdeaItem(x) {
   var body = todoEl("div", "td-idea-b");
   if (todoIdeaEdit === x.id) {
     var ta = todoEl("textarea", "td-idea-in"); ta.dataset.plain = "1"; ta.value = x.text; ta.rows = Math.min(8, x.text.split("\n").length + 1);
-    var done = function () { var v = ta.value.trim(); if (v) x.text = v; todoIdeaEdit = null; ST.put(x); };
-    ta.onkeydown = function (ev) { if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); done(); } else if (ev.key === "Escape") { todoIdeaEdit = null; renderAll(); } };
+    var isList = x.kind === "list"; if (isList) ta.title = "One thing per line — ✓ in front means done";
+    var done = function () { var v = isList ? todoListText(todoListItems(ta.value)) : ta.value.trim(); if (v) x.text = v; todoIdeaEdit = null; ST.put(x); };
+    ta.onkeydown = function (ev) { if (isList && ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) todoListEnter(ev, ta, done); else if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); done(); } else if (ev.key === "Escape") { todoIdeaEdit = null; renderAll(); } };
     body.appendChild(ta);
     var bt = todoEl("div", "td-idea-acts on"), sv = todoEl("button", "td-act", "Save"), cn = todoEl("button", "td-act", "Cancel");
     sv.onclick = done; cn.onclick = function () { todoIdeaEdit = null; renderAll(); };
@@ -1732,11 +1779,12 @@ function todoIdeaItem(x) {
     setTimeout(function () { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }, 0);
     row.appendChild(body); return row;
   }
-  body.appendChild(todoEl("div", "td-idea-t", x.text));
+  body.appendChild(x.kind === "list" ? todoListBody(x) : todoEl("div", "td-idea-t", x.text));
   var meta = todoEl("div", "td-idea-m");
   meta.appendChild(todoEl("span", "", todoIdeaTime(x.at)));
   if (ST.shared) meta.appendChild(todoEl("span", "td-idea-by", "✍ " + todoUserName(x.author)));
   if (x.task && TODO.planner.tasks.some(function (t) { return t.id === x.task; })) meta.appendChild(todoEl("span", "td-idea-on", "🗓 on My plan"));
+  if (x.kind === "list") { var li = todoListItems(x.text); meta.appendChild(todoEl("span", "", li.filter(function (i) { return i.done; }).length + "/" + li.length + " done")); }
   var nAgain = (x.again || []).length;
   if (nAgain) meta.appendChild(todoEl("span", "td-idea-again", "🔁 came up " + (nAgain + 1) + " times · last " + fmtD(todoLocalDay(x.again[x.again.length - 1]))));
   if (x.solved) meta.appendChild(todoEl("span", "td-idea-on", "✔ Solved " + fmtD(todoLocalDay(x.solved))));
@@ -1747,7 +1795,7 @@ function todoIdeaItem(x) {
   mk("✎ Edit", "Change the words", function () { todoIdeaEdit = x.id; renderAll(); });
   if (x.kind === "recurring" && !x.solved) mk("🔁 Again", "It came up once more — log today", function () { x.again = (x.again || []).concat(new Date().toISOString()); ST.put(x); toast("Logged — it's come up " + (x.again.length + 1) + " times"); });
   if (TODO_IDEA_SOLVABLE.indexOf(x.kind) >= 0) mk(x.solved ? "↺ Reopen" : "✔ Solved", x.solved ? "It's back — not solved after all" : "It's settled now", function () { if (x.solved) { delete x.solved; if (x.kind === "recurring") x.again = (x.again || []).concat(new Date().toISOString()); } else x.solved = new Date().toISOString(); ST.put(x); });
-  mk("Kind…", "Idea, imagination, question, note, contention or recurring issue", function () {
+  mk("Kind…", "Idea, imagination, question, note, list, contention or recurring issue", function () {
     openChoice("What kind is it?", TODO_IDEA_KINDS.map(function (k) { return { label: k[1] + " " + k[2], value: k[0] }; }), function (k) { x.kind = k; ST.put(x); });
   });
   if (!(x.task && TODO.planner.tasks.some(function (t) { return t.id === x.task; }))) mk("→ Plan it", "Put it on My plan as a task", function () { todoIdeaPlan(x); });
@@ -1775,18 +1823,24 @@ function todoIdeas() {
   var kinds = todoEl("div", "td-idea-kinds");
   TODO_IDEA_KINDS.forEach(function (k) {
     var b = todoEl("button", "td-idea-kind" + (todoIdeaKind === k[0] ? " on" : ""), k[1] + " " + k[2]);
-    b.onclick = function () { todoIdeaKind = k[0]; kinds.querySelectorAll(".td-idea-kind").forEach(function (z) { z.classList.toggle("on", z === b); }); inp.focus(); };
+    b.onclick = function () { todoIdeaKind = k[0]; kinds.querySelectorAll(".td-idea-kind").forEach(function (z) { z.classList.toggle("on", z === b); }); hint(); inp.focus(); };
     kinds.appendChild(b);
   });
   cap.appendChild(kinds);
   var inp = todoEl("textarea", "td-idea-in"); inp.rows = 2; inp.dataset.plain = "1";   // plain text, no rich-text toolbar
-  inp.placeholder = "Write anything that comes to mind… (Enter to keep it, Shift+Enter for a new line)";
+  var hint = function () {
+    inp.placeholder = todoIdeaKind === "list" ? "One thing per line… (Enter for the next one, Enter twice to keep the list)" : "Write anything that comes to mind… (Enter to keep it, Shift+Enter for a new line)";
+    inp.rows = todoIdeaKind === "list" ? Math.max(2, Math.min(12, inp.value.split("\n").length)) : 2;
+  };
+  inp.value = todoIdeaDraft; hint();
+  inp.oninput = function () { todoIdeaDraft = inp.value; hint(); };
   var keep = function () {
-    var v = inp.value.trim(); if (!v) return;
+    var v = todoIdeaKind === "list" ? todoListText(todoListItems(inp.value)) : inp.value.trim(); if (!v) return;
+    todoIdeaDraft = ""; inp.value = "";
     todoQuickFocus = { key: "ideas", until: Date.now() + 2000 };
     ST.add({ id: todoId(), text: v, kind: todoIdeaKind, at: new Date().toISOString() });
   };
-  inp.onkeydown = function (ev) { if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); keep(); } };
+  inp.onkeydown = function (ev) { if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) { if (todoIdeaKind === "list") { todoListEnter(ev, inp, keep); return; } ev.preventDefault(); keep(); } };
   var row = todoEl("div", "td-idea-caprow"); row.appendChild(inp);
   var go = todoEl("button", "btn save", "Keep it"); go.onclick = keep; row.appendChild(go);
   cap.appendChild(row);
@@ -2096,7 +2150,7 @@ async function todoSharedIdeasLoad(quiet) {
   if (r.error) { r = await q("id,text,kind,pin,author_id,created_at"); if (!r.error) OUR.noAgain = true; }   // stage20c not run yet
   if (r.error) return;
   OUR.ideas = (r.data || []).map(function (x) {
-    var o = { id: x.id, text: x.text, kind: x.kind, at: x.created_at, author: x.author_id };
+    var o = { id: x.id, text: x.text, saved: x.text, kind: x.kind, at: x.created_at, author: x.author_id };
     if (x.pin) o.pin = true;
     if (Array.isArray(x.again) && x.again.length) o.again = x.again;
     if (x.solved_at) o.solved = x.solved_at;
@@ -2114,8 +2168,33 @@ async function todoSharedIdeaPut(x) {
   var up = { text: x.text, kind: x.kind || "idea", pin: !!x.pin, updated_at: new Date().toISOString() };
   if (!OUR.noAgain) { up.again = x.again || []; up.solved_at = x.solved || null; }
   else if ((x.again && x.again.length) || x.solved) toast("Ask an admin to run stage20c_thoughts.sql to keep “Again” / “Solved” on the shared list");
+  if (x.text === x.saved) delete up.text; else x.saved = x.text;   // words I didn't change aren't sent, so pinning doesn't undo a teammate's ticks
   var r = await SUPA.from("todo_circle_ideas").update(up).eq("id", x.id);
   if (r.error) { toast("Couldn't save it: " + r.error.message); todoSharedIdeasLoad(); }
+}
+// a tick or a new line on a shared ☑️ List: made on the newest saved text (one after the other), and again if it changed meanwhile
+var _todoListQ = {};
+function todoSharedListSave(id, apply) {
+  var run = async function () {
+    for (var n = 0; n < 4; n++) {
+      var r = await SUPA.from("todo_circle_ideas").select("text,updated_at").eq("id", id).maybeSingle();
+      if (r.error) throw new Error(r.error.message);
+      if (!r.data) throw new Error("it was deleted");
+      var text = apply(r.data.text);
+      var u = await SUPA.from("todo_circle_ideas").update({ text: text, updated_at: new Date().toISOString() }).eq("id", id).eq("updated_at", r.data.updated_at).select("id");
+      if (u.error) throw new Error(u.error.message);
+      if (u.data && u.data.length) return text;
+    }
+    throw new Error("it kept changing — try again");
+  };
+  var q = _todoListQ[id] = (_todoListQ[id] || Promise.resolve()).then(run).then(function (text) {
+    if (_todoListQ[id] !== q) return;   // more ticks on their way: the last one shows the result
+    delete _todoListQ[id];
+    var x = OUR.ideas.find(function (y) { return y.id === id; });
+    if (!x) return;
+    var same = x.text === text; x.text = x.saved = text;
+    if (!same && todoIdeaEdit !== id) renderAll();
+  }, function (e) { if (_todoListQ[id] === q) delete _todoListQ[id]; toast("Couldn't save the list: " + e.message); todoSharedIdeasLoad(); });
 }
 async function todoSharedIdeaDel(x) {
   OUR.ideas = OUR.ideas.filter(function (y) { return y !== x; }); renderAll();
