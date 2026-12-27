@@ -4,7 +4,8 @@
    a co-founder and I can each open and change the other's plan, one shared ideas
    warehouse). Opens on 📋 Board — To do · In progress · Done for the Quarter /
    Month / Week / Day, each card tagged with its group (see todoBoard); ▤ Timeline
-   is the older chart below. Plan top-down:
+   is the older chart below; 📝 List is a plain numbered page to write on, one for
+   each of the four (see todoPlainList). Plan top-down:
 
      🗓 Month / Quarter — a Gantt of everything I mean to get done: my own
         tasks, things assigned to me on the team's boards (📥 Assigned to
@@ -89,7 +90,7 @@
    renderAll, rmlModal, rmlTreeLines, rmgColResizer, allTasks, effStatus,
    dNum, dISO, fmtD, toast …).
    ===================================================================== */
-var TODO = { team: null, loaded: false, loading: false, local: false, why: null, whyMin: false, over: {}, planner: { groups: [], tasks: [] }, ideas: [], clock: { wake: "06:00", sleep: "22:00" }, sleepLog: {}, phase: null, temple: [], prayLog: {}, rest: {} };
+var TODO = { team: null, loaded: false, loading: false, local: false, why: null, whyMin: false, over: {}, planner: { groups: [], tasks: [] }, ideas: [], clock: { wake: "06:00", sleep: "22:00" }, sleepLog: {}, phase: null, temple: [], prayLog: {}, lists: {}, rest: {} };
 var TODO_IDEA_KINDS = [["idea", "💡", "Idea"], ["imagine", "🌌", "Imagination"], ["question", "❓", "Question"], ["note", "📝", "Note"], ["list", "☑️", "List"], ["contention", "⚖️", "Contention"], ["recurring", "🔁", "Recurring issue"]];
 var TODO_IDEA_SOLVABLE = ["contention", "recurring"];   // these two can be marked ✔ Solved
 var todoIdeaKind = "idea";     // the kind picked for the next one I write
@@ -141,13 +142,14 @@ function todoPlannerNorm(p) {
 function todoApply(d) {
   d = d && typeof d === "object" ? d : {};
   TODO.rest = {};
-  Object.keys(d).forEach(function (k) { if (["why", "whyMin", "planner", "over", "ideas", "clock", "sleepLog", "phase", "temple", "prayLog"].indexOf(k) < 0) TODO.rest[k] = d[k]; });   // older My To-do data: kept untouched
+  Object.keys(d).forEach(function (k) { if (["why", "whyMin", "planner", "over", "ideas", "clock", "sleepLog", "phase", "temple", "prayLog", "lists"].indexOf(k) < 0) TODO.rest[k] = d[k]; });   // older My To-do data: kept untouched
   TODO.why = todoWhyNorm(d.why);
   TODO.whyMin = !!d.whyMin;
   TODO.over = d.over && typeof d.over === "object" ? d.over : {};
   TODO.planner = todoPlannerNorm(d.planner);
   Object.assign(TODO, todoDayNorm(d));
   TODO.temple = todoTempleNorm(d.temple);
+  TODO.lists = todoPlainNorm(d.lists);
   TODO.prayLog = d.prayLog && typeof d.prayLog === "object" ? d.prayLog : {};
   TODO.ideas = Array.isArray(d.ideas) ? d.ideas.filter(function (x) { return x && x.id && x.text; }) : [];
 }
@@ -180,6 +182,7 @@ async function todoLoad() {
   }
   TODO.loading = false;
   if (who !== todoOwnerId()) { todoLoad(); return; }   // switched to the other person meanwhile
+  if (TODO.loaded && TODO.team === TEAM && todoSaving()) return;   // I changed something while this was loading: mine is newer
   todoApply(d);
   TODO.local = local; TODO.team = TEAM; TODO.loaded = true;
   renderAll();   // the page and the sidebar count
@@ -227,9 +230,9 @@ setInterval(todoInboxTake, 60000);
 document.addEventListener("visibilitychange", function () { if (!document.hidden) todoInboxTake(); });
 // saves wait 600ms (typing, dragging); one timer per person, so switching never mixes two plans
 var _todoSaveT = {}, _todoSaveRun = {};
-function todoSave() {
+function todoSave(quiet) {   // quiet === true: don't redraw (someone is typing in the 📝 List)
   var who = todoOwnerId(), key = todoLocalKey();
-  var data = Object.assign({}, TODO.rest, { why: TODO.why, whyMin: TODO.whyMin, over: TODO.over, planner: TODO.planner, ideas: TODO.ideas, clock: TODO.clock, sleepLog: TODO.sleepLog, phase: TODO.phase, temple: TODO.temple, prayLog: TODO.prayLog });
+  var data = Object.assign({}, TODO.rest, { why: TODO.why, whyMin: TODO.whyMin, over: TODO.over, planner: TODO.planner, ideas: TODO.ideas, clock: TODO.clock, sleepLog: TODO.sleepLog, phase: TODO.phase, temple: TODO.temple, prayLog: TODO.prayLog, lists: todoPlainNorm(TODO.lists) });
   clearTimeout(_todoSaveT[who]);
   var run = _todoSaveRun[who] = async function () {
     if (_todoSaveRun[who] !== run) return;
@@ -242,8 +245,9 @@ function todoSave() {
     try { localStorage.setItem(key, JSON.stringify(data)); } catch (_) { }
   };
   _todoSaveT[who] = setTimeout(run, 600);
-  renderAll();
+  if (quiet !== true) renderAll();
 }
+document.addEventListener("visibilitychange", function () { if (document.hidden) todoFlush(); });   // leaving the page: don't wait out the 600ms
 function todoSaving() { return Object.keys(_todoSaveT).length > 0; }
 async function todoFlush() {
   var runs = Object.keys(_todoSaveRun).map(function (k) { clearTimeout(_todoSaveT[k]); return _todoSaveRun[k]; });
@@ -1118,7 +1122,7 @@ function todoQuickInput(gid, add, ph) {
    (CEO, Product, Learning…); click the tag to change it, filter by it above.
    Drag a card to another column (or use its ⋯) to move it; In progress is
    t.prog, Done is t.done. The old Gantt is one click away (▤ Timeline). */
-var todoMode = (function () { try { return localStorage.getItem("cf-todo-mode") || "board"; } catch (_) { return "board"; } })();   // board | timeline
+var todoMode = (function () { try { return localStorage.getItem("cf-todo-mode") || "board"; } catch (_) { return "board"; } })();   // board | timeline | list
 var todoTagFilter = "";        // "" = every tag, else a group id
 var todoColAdd = null;         // which column's "＋ Add…" box is open
 var TODO_COLS = [["todo", "To do"], ["progress", "In progress"], ["done", "Done"]];
@@ -1284,6 +1288,100 @@ function todoBoard(S) {
     grid.appendChild(col);
   });
   box.appendChild(grid);
+  return box;
+}
+
+/* ---------- 📝 List: a plain numbered page ----------
+   Next to Board and Timeline: 1, 2, 3… and just keep writing. Enter makes the next point, Backspace at the
+   start of one joins it to the one above, pasting several lines makes several points; the tick at the end of
+   a line cuts it. Quarter, Month, Week and Day each have their own, which stays until I clear it.
+   TODO.lists = { quarter: [{ t, done }], month, week, day }. Typing saves without redrawing the page, and if
+   the page redraws anyway the cursor goes back where it was (todoPlainAt). */
+var todoPlainAt = null;        // { lvl, i, pos } — where I'm writing
+function todoPlainNorm(v) {   // what's kept: every point with words in it
+  var out = {};
+  TODO_LEVELS.forEach(function (L) {
+    out[L[0]] = (v && Array.isArray(v[L[0]]) ? v[L[0]] : []).filter(function (x) { return x && String(x.t || "").trim(); })
+      .map(function (x) { return x.done ? { t: String(x.t), done: true } : { t: String(x.t) }; });
+  });
+  return out;
+}
+function todoPlainList() {
+  var lvl = todoLevel, L = TODO.lists[lvl] || (TODO.lists[lvl] = []);
+  var box = todoEl("section", "td-pl"), hd = todoEl("div", "td-pl-h"), ol = todoEl("div", "td-pl-b");
+  hd.appendChild(todoEl("span", "", TODO_LEVELS.find(function (x) { return x[0] === lvl; })[1] + " list"));
+  var clr = todoEl("button", "tool sm", ""); hd.appendChild(clr);
+  clr.onclick = function () {
+    var n = L.filter(function (x) { return x.done; }).length;
+    if (!confirm("Remove the " + n + " cut " + (n === 1 ? "line" : "lines") + " from this list?")) return;
+    for (var i = L.length - 1; i >= 0; i--) if (L[i].done) L.splice(i, 1);
+    draw(); save();
+  };
+  var save = function () { TODO.lists[lvl] = L; todoSave(true); };
+  var grow = function (ta) { if (window.CSS && CSS.supports && CSS.supports("field-sizing", "content")) return; ta.style.height = "auto"; ta.style.height = ta.scrollHeight + "px"; };
+  var oneRow = function (ta) { return ta.offsetHeight < 2 * (parseFloat(getComputedStyle(ta).lineHeight) || 24); };
+  // draw every line; at = { i, pos } puts the cursor there
+  var draw = function (at) {
+    var blank = function (n) { return L[n] && !L[n].t.trim(); };
+    while (blank(L.length - 1) && blank(L.length - 2)) L.pop();
+    if (!blank(L.length - 1)) L.push({ t: "" });   // always one next number to write on
+    var cut = L.filter(function (x) { return x.done; }).length;
+    clr.style.display = cut ? "" : "none"; clr.textContent = "🧹 Clear done (" + cut + ")";
+    ol.innerHTML = "";
+    L.forEach(function (x, i) { ol.appendChild(line(x, i)); });
+    var put = function () {
+      ol.querySelectorAll("textarea").forEach(grow);
+      var ta = at && ol.children[at.i] && ol.children[at.i].querySelector("textarea"); if (!ta) return;
+      ta.focus({ preventScroll: true }); ta.setSelectionRange(at.pos, at.pos); ta.scrollIntoView({ block: "nearest" });
+    };
+    if (ol.isConnected) put(); else setTimeout(put, 0);
+  };
+  var line = function (x, i) {
+    var r = todoEl("div", "td-pl-r" + (x.done ? " done" : "") + (x.t.trim() ? "" : " blank"));
+    r.appendChild(todoEl("span", "td-pl-n", (i + 1) + "."));
+    var ta = todoEl("textarea", "td-pl-t"), pasted = false; ta.rows = 1; ta.dataset.plain = "1"; ta.value = x.t; ta.setAttribute("aria-label", "Point " + (i + 1));
+    if (i === L.length - 1) ta.placeholder = i ? "Keep writing…" : "Write here… Enter for the next point";
+    var mark = function () { todoPlainAt = { lvl: lvl, i: i, pos: ta.selectionStart }; };
+    ta.onfocus = ta.onkeyup = ta.onclick = mark;
+    ta.onblur = function () { setTimeout(function () { if (ta.isConnected && document.activeElement !== ta) { if (todoPlainAt && todoPlainAt.i === i) todoPlainAt = null; } }, 0); };   // not when a redraw took it away
+    ta.onpaste = function () { pasted = true; };
+    ta.oninput = function () {
+      var v = ta.value;
+      if (!v.trim() && v.indexOf("\n") >= 0) { ta.value = x.t = ""; pasted = false; return; }   // Enter on an empty point does nothing
+      if (v.indexOf("\n") >= 0) {   // Enter, or several lines pasted / dictated: one point each
+        var head = v.slice(0, ta.selectionStart), pi = head.split("\n").length - 1, pos = head.length - head.lastIndexOf("\n") - 1, parts = v.split("\n");
+        if (pasted) {   // "1. milk", "- milk" → milk
+          parts = parts.map(function (p) { return p.replace(/^\s*(?:\d{1,3}[.)]|[-•*])\s+/, "").trim(); }).filter(Boolean);
+          if (!parts.length) parts = [""];
+          pi = parts.length - 1; pos = parts[pi].length;
+        }
+        L.splice.apply(L, [i, 1].concat(parts.map(function (p, n) { return x.done && n === 0 && p ? { t: p, done: true } : { t: p }; })));
+        draw({ i: i + pi, pos: pos });
+      } else { x.t = v; r.classList.toggle("blank", !v.trim()); grow(ta); mark(); }
+      pasted = false; save();
+    };
+    ta.onkeydown = function (ev) {
+      if (ev.isComposing || ev.metaKey || ev.ctrlKey || ev.altKey) return;
+      var a = ta.selectionStart, none = a === ta.selectionEnd, go = function (n, pos) { ev.preventDefault(); var t = ol.children[n].querySelector("textarea"); t.focus(); t.setSelectionRange(pos, pos); };
+      if (ev.key === "Backspace" && none && a === 0 && (i || (!ta.value && L.length > 1))) {   // join it to the one above (an empty first one just goes)
+        ev.preventDefault(); L.splice(i, 1);
+        var p = i ? L[i - 1] : null, at = p ? p.t.length : 0; if (p) p.t += x.t;
+        draw({ i: Math.max(0, i - 1), pos: at }); save();
+      } else if (ev.key === "Delete" && none && a === ta.value.length && L[i + 1]) {
+        ev.preventDefault(); x.t += L[i + 1].t; L.splice(i + 1, 1); draw({ i: i, pos: a }); save();
+      } else if (ev.key === "ArrowUp" && none && !ev.shiftKey && i && (a === 0 || oneRow(ta))) go(i - 1, Math.min(a, L[i - 1].t.length));
+      else if (ev.key === "ArrowDown" && none && !ev.shiftKey && L[i + 1] && (a === ta.value.length || oneRow(ta))) go(i + 1, Math.min(a, L[i + 1].t.length));
+    };
+    r.appendChild(ta);
+    var ck = todoEl("button", "td-pl-c", x.done ? "✓" : ""); ck.title = x.done ? "Not done after all" : "Done — cut it"; ck.setAttribute("aria-label", ck.title + ": point " + (i + 1));
+    ck.onclick = function () { if (!x.t.trim()) return; if (x.done) delete x.done; else x.done = true; draw(); save(); };
+    r.appendChild(ck);
+    return r;
+  };
+  // the empty part of the page: carry on at the end
+  box.onclick = function (ev) { if (ev.target !== box && ev.target !== ol) return; draw({ i: L.length - (L[L.length - 1].t.trim() ? 0 : 1), pos: 0 }); };
+  box.append(hd, ol);
+  draw(todoPlainAt && todoPlainAt.lvl === lvl ? todoPlainAt : null);
   return box;
 }
 
@@ -2543,7 +2641,7 @@ function todoPlanBar(wrap) {
   });
   ctl.appendChild(seg);
   var ms = todoEl("span", "rmg-seg td-mode");
-  [["board", "📋 Board", "To do · In progress · Done — each task tagged with its group"], ["timeline", "▤ Timeline", "The chart, one row per group"]].forEach(function (M) {
+  [["board", "📋 Board", "To do · In progress · Done — each task tagged with its group"], ["timeline", "▤ Timeline", "The chart, one row per group"], ["list", "📝 List", "A plain numbered list — just write"]].forEach(function (M) {
     var b = todoEl("button", todoMode === M[0] ? "on" : "", M[1]); b.title = M[2];
     b.onclick = function () { if (todoMode !== M[0]) todoSetMode(M[0]); };
     ms.appendChild(b);
@@ -2570,12 +2668,13 @@ function todoPlanBar(wrap) {
       { label: todoMode === "board" ? "＋ Tag" : "＋ Group", value: "tag" }
     ], function (v) { if (acts[v]) acts[v](); });
   };
-  row.appendChild(more);
+  if (todoMode !== "list") row.appendChild(more);   // the plain list has no dates to step through
   head.appendChild(row);
   wrap.appendChild(head);
 }
 // the chart (or the day's list and timeline) for whatever plan TODO holds right now
 function todoPlanBody(wrap) {
+  if (todoMode === "list") { wrap.appendChild(todoPlainList()); return; }
   var S = todoSources();
   if (todoMode === "board") {   // 📋 To do · In progress · Done, at every level
     var dd0 = todoWindow().from;
