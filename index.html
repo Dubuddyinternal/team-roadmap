@@ -1413,6 +1413,22 @@ body.cx-hero #rm-title,body.cx-hero #rm-subtitle{display:none}
 .td-mode{margin-left:6px}
 .td-more{position:relative;font-size:18px;line-height:1;padding:4px 12px;letter-spacing:1px}
 .td-more-n{position:absolute;top:-6px;right:-6px;background:var(--indigo);color:#fff;border-radius:99px;font-size:10px;font-weight:700;min-width:16px;height:16px;line-height:16px;padding:0 4px;letter-spacing:0}
+/* 📝 List: a plain numbered page */
+.td-pl{margin:12px 0;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 20px 24px;min-height:420px;cursor:text}
+.td-pl-h{display:flex;align-items:center;gap:10px;min-height:30px;margin-bottom:8px;font-family:var(--mono);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);cursor:default}
+.td-pl-h button{margin-left:auto;font-family:var(--disp);letter-spacing:0;text-transform:none}
+.td-pl-r{display:flex;align-items:flex-start;gap:10px;padding:3px 0}
+.td-pl-n{flex:none;min-width:26px;text-align:right;font-size:15px;line-height:26px;color:var(--muted);font-variant-numeric:tabular-nums;user-select:none}
+.td-pl-t{flex:1;min-width:0;border:0;background:none;padding:0 58px 0 0;margin:0;box-sizing:border-box;resize:none;overflow:hidden;field-sizing:content;font:inherit;font-size:15px;line-height:26px;color:var(--ink)}
+.td-pl-t:focus{outline:none}
+.td-pl-t::placeholder{color:var(--muted);opacity:.7}
+.td-pl-r.blank .td-pl-n{opacity:.45}
+.td-pl-r.done .td-pl-t{color:var(--muted);text-decoration:line-through}
+.td-pl-c{flex:none;width:18px;height:18px;margin:4px 0 0;padding:0;border:1.5px solid var(--line-strong);border-radius:5px;background:none;color:#fff;font-size:11px;line-height:14px;font-weight:700;cursor:pointer}
+.td-pl-c:hover{border-color:var(--indigo)}
+.td-pl-r.done .td-pl-c{background:var(--indigo);border-color:var(--indigo)}
+.td-pl-r.blank .td-pl-c{visibility:hidden}
+@media(max-width:600px){.td-pl{padding:12px 12px 20px}.td-pl-t{padding-right:36px}}
 .td-board-wrap{margin:12px 0}
 .td-board-bar{display:flex;align-items:center;gap:8px;margin-bottom:12px}
 .td-board-tag{font:inherit;font-size:13px;font-weight:600;padding:7px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:inherit;min-width:180px}
