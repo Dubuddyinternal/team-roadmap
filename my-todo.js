@@ -1304,8 +1304,11 @@ function todoBoard(S) {
    Its own tab: 1, 2, 3… and just keep writing. Enter makes the next point, Backspace at the
    start of one joins it to the one above, pasting several lines makes several points; the tick at the end of
    a line cuts it. One list per person, tied to no board, date or tag: TODO.list = [{ t, done }]. Typing saves
-   without redrawing the page, and if the page redraws anyway the cursor goes back where it was (todoPlainAt). */
+   without redrawing the page, and if the page redraws anyway the cursor goes back where it was (todoPlainAt).
+   Search only hides the lines without the words; each keeps its number, and nothing joins a hidden line. */
 var todoPlainAt = null;        // { i, pos } — where I'm writing
+var todoPlainQ = "";           // what's in the list's search box
+var todoPlainQOn = false;      // the cursor is in the search box
 function todoPlainNorm(v) {   // what's kept: every point with words in it
   return (Array.isArray(v) ? v : []).filter(function (x) { return x && String(x.t || "").trim(); })
     .map(function (x) { return x.done ? { t: String(x.t), done: true } : { t: String(x.t) }; });
@@ -1314,6 +1317,27 @@ function todoPlainList() {
   var L = TODO.list;
   var box = todoEl("section", "td-pl"), hd = todoEl("div", "td-pl-h"), ol = todoEl("div", "td-pl-b");
   hd.appendChild(todoEl("span", "", todoPeek ? todoFirstName(todoPeek) + "'s list" : "My list"));
+  var found = todoEl("span", "td-pl-f", ""), q = todoEl("input", "td-idea-q td-pl-q"), nomatch = todoEl("div", "td-idea-empty", "");
+  q.type = "search"; q.placeholder = "Search the list…"; q.value = todoPlainQ; q.dataset.nodictate = "1";
+  hd.append(found, q);
+  q.oninput = function () { todoPlainQ = q.value; filter(); };
+  q.onkeydown = function (ev) { if (ev.key === "Escape") { q.value = ""; q.oninput(); } };
+  q.onfocus = function () { todoPlainQOn = true; };
+  q.onblur = function () { setTimeout(function () { if (q.isConnected && document.activeElement !== q) todoPlainQOn = false; }, 0); };
+  // show the lines with every word searched for (keep = the one I'm writing on)
+  var filter = function (keep) {
+    var words = todoPlainQ.toLowerCase().split(/\s+/).filter(Boolean), n = 0;
+    L.forEach(function (x, i) {
+      var t = x.t.toLowerCase(), hit = !!x.t.trim() && words.every(function (w) { return t.indexOf(w) >= 0; }), r = ol.children[i];
+      if (hit) n++;
+      r.style.display = !words.length || hit || i === keep ? "" : "none";
+      if (words.length && hit) grow(r.querySelector("textarea"));
+    });
+    found.textContent = words.length ? n + " found" : "";
+    nomatch.textContent = "Nothing in the list matches “" + todoPlainQ.trim() + "”."; nomatch.style.display = words.length && !n ? "" : "none";
+    clr.style.display = !words.length && L.some(function (x) { return x.done; }) ? "" : "none";   // it clears hidden lines too, so not while searching
+  };
+  var shown = function (n) { return !!ol.children[n] && ol.children[n].style.display !== "none"; };
   var clr = todoEl("button", "tool sm", ""); hd.appendChild(clr);
   clr.onclick = function () {
     var n = L.filter(function (x) { return x.done; }).length;
@@ -1330,9 +1354,10 @@ function todoPlainList() {
     while (blank(L.length - 1) && blank(L.length - 2)) L.pop();
     if (!blank(L.length - 1)) L.push({ t: "" });   // always one next number to write on
     var cut = L.filter(function (x) { return x.done; }).length;
-    clr.style.display = cut ? "" : "none"; clr.textContent = "🧹 Clear done (" + cut + ")";
+    clr.textContent = "🧹 Clear done (" + cut + ")";
     ol.innerHTML = "";
     L.forEach(function (x, i) { ol.appendChild(line(x, i)); });
+    filter(at ? at.i : -1);
     var put = function () {
       ol.querySelectorAll("textarea").forEach(grow);
       var ta = at && ol.children[at.i] && ol.children[at.i].querySelector("textarea"); if (!ta) return;
@@ -1359,6 +1384,7 @@ function todoPlainList() {
           if (!parts.length) parts = [""];
           pi = parts.length - 1; pos = parts[pi].length;
         }
+        todoPlainQ = q.value = "";   // a new point: back to the whole list
         L.splice.apply(L, [i, 1].concat(parts.map(function (p, n) { return x.done && n === 0 && p ? { t: p, done: true } : { t: p }; })));
         draw({ i: i + pi, pos: pos });
       } else { x.t = v; r.classList.toggle("blank", !v.trim()); grow(ta); mark(); }
@@ -1367,14 +1393,15 @@ function todoPlainList() {
     ta.onkeydown = function (ev) {
       if (ev.isComposing || ev.metaKey || ev.ctrlKey || ev.altKey) return;
       var a = ta.selectionStart, none = a === ta.selectionEnd, go = function (n, pos) { ev.preventDefault(); var t = ol.children[n].querySelector("textarea"); t.focus(); t.setSelectionRange(pos, pos); };
-      if (ev.key === "Backspace" && none && a === 0 && (i || (!ta.value && L.length > 1))) {   // join it to the one above (an empty first one just goes)
+      var up = i - 1, dn = i + 1; while (up >= 0 && !shown(up)) up--; while (dn < L.length && !shown(dn)) dn++;   // while searching: the next line in sight
+      if (ev.key === "Backspace" && none && a === 0 && (i || (!ta.value && L.length > 1)) && (!i || shown(i - 1))) {   // join it to the one above (an empty first one just goes)
         ev.preventDefault(); L.splice(i, 1);
         var p = i ? L[i - 1] : null, at = p ? p.t.length : 0; if (p) p.t += x.t;
         draw({ i: Math.max(0, i - 1), pos: at }); save();
-      } else if (ev.key === "Delete" && none && a === ta.value.length && L[i + 1]) {
+      } else if (ev.key === "Delete" && none && a === ta.value.length && shown(i + 1)) {
         ev.preventDefault(); x.t += L[i + 1].t; L.splice(i + 1, 1); draw({ i: i, pos: a }); save();
-      } else if (ev.key === "ArrowUp" && none && !ev.shiftKey && i && (a === 0 || oneRow(ta))) go(i - 1, Math.min(a, L[i - 1].t.length));
-      else if (ev.key === "ArrowDown" && none && !ev.shiftKey && L[i + 1] && (a === ta.value.length || oneRow(ta))) go(i + 1, Math.min(a, L[i + 1].t.length));
+      } else if (ev.key === "ArrowUp" && none && !ev.shiftKey && up >= 0 && (a === 0 || oneRow(ta))) go(up, Math.min(a, L[up].t.length));
+      else if (ev.key === "ArrowDown" && none && !ev.shiftKey && dn < L.length && (a === ta.value.length || oneRow(ta))) go(dn, Math.min(a, L[dn].t.length));
     };
     r.appendChild(ta);
     var ck = todoEl("button", "td-pl-c", x.done ? "✓" : ""); ck.title = x.done ? "Not done after all" : "Done — cut it"; ck.setAttribute("aria-label", ck.title + ": point " + (i + 1));
@@ -1383,9 +1410,10 @@ function todoPlainList() {
     return r;
   };
   // the empty part of the page: carry on at the end
-  box.onclick = function (ev) { if (ev.target !== box && ev.target !== ol) return; draw({ i: L.length - (L[L.length - 1].t.trim() ? 0 : 1), pos: 0 }); };
-  box.append(hd, ol);
+  box.onclick = function (ev) { if ((ev.target !== box && ev.target !== ol) || todoPlainQ.trim()) return; draw({ i: L.length - (L[L.length - 1].t.trim() ? 0 : 1), pos: 0 }); };
+  box.append(hd, ol, nomatch);
   draw(todoPlainAt);
+  if (todoPlainQOn) setTimeout(function () { if (q.isConnected) q.focus(); }, 0);
   return box;
 }
 
@@ -2309,7 +2337,7 @@ async function todoSwitch(uid) {
   if (uid === todoPeek) return;
   await todoFlush();   // anything still waiting to save goes to the right person first
   todoPeek = uid; TODO.loaded = false;
-  todoAddIn = todoSubAdd = todoIdeaEdit = todoPlainAt = null;
+  todoAddIn = todoSubAdd = todoIdeaEdit = todoPlainAt = null; todoPlainQ = "";
   renderAll();
 }
 // the people row sits above the tab strip: each person, then that person's tabs (Plan · Ideas · Why)
@@ -2607,7 +2635,7 @@ function todoTabs(strip) {
   if (todoTab === "sales") todoTab = "plan";   // 💳 Sales no longer sits here (it's in Administration → Accounts → Sales)
   tabs.forEach(function (T) {
     var b = todoEl("button", "tab" + (todoTab === T[0] ? " active" : ""), T[1]);
-    b.onclick = function () { if (todoTab === T[0]) return; todoTab = T[0]; renderAll(); };
+    b.onclick = function () { if (todoTab === T[0]) return; todoTab = T[0]; todoPlainQ = ""; todoPlainQOn = false; renderAll(); };
     strip.appendChild(b);
   });
 }

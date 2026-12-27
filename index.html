@@ -1417,7 +1417,9 @@ body.cx-hero #rm-title,body.cx-hero #rm-subtitle{display:none}
 /* 📝 List: a plain numbered page */
 .td-pl{max-width:900px;margin:0 0 12px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 20px 24px;min-height:max(420px,calc(100vh - 230px));box-sizing:border-box;cursor:text}
 .td-pl-h{display:flex;align-items:center;gap:10px;min-height:30px;margin-bottom:8px;font-family:var(--mono);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);cursor:default}
-.td-pl-h button{margin-left:auto;font-family:var(--disp);letter-spacing:0;text-transform:none}
+.td-pl-h .td-pl-q{flex:0 1 240px;margin-left:auto;font-family:var(--disp);font-weight:400;letter-spacing:0;text-transform:none}
+.td-pl-f{color:var(--indigo)}
+.td-pl-h button{flex:none;font-family:var(--disp);letter-spacing:0;text-transform:none}
 .td-pl-r{display:flex;align-items:flex-start;gap:10px;padding:3px 0}
 .td-pl-n{flex:none;min-width:26px;text-align:right;font-size:15px;line-height:26px;color:var(--muted);font-variant-numeric:tabular-nums;user-select:none}
 .td-pl-t{flex:1;min-width:0;border:0;background:none;padding:0 58px 0 0;margin:0;box-sizing:border-box;resize:none;overflow:hidden;field-sizing:content;font:inherit;font-size:15px;line-height:26px;color:var(--ink)}
@@ -1429,7 +1431,7 @@ body.cx-hero #rm-title,body.cx-hero #rm-subtitle{display:none}
 .td-pl-c:hover{border-color:var(--indigo)}
 .td-pl-r.done .td-pl-c{background:var(--indigo);border-color:var(--indigo)}
 .td-pl-r.blank .td-pl-c{visibility:hidden}
-@media(max-width:600px){.td-pl{padding:12px 12px 20px}.td-pl-t{padding-right:36px}}
+@media(max-width:600px){.td-pl{padding:12px 12px 20px}.td-pl-t{padding-right:36px}.td-pl-h{flex-wrap:wrap}.td-pl-h .td-pl-q{order:3;flex:1 1 100%;max-width:none;margin:0}.td-pl-h button{margin-left:auto}}
 /* 📋 Kanban board space (kanban-space.js) */
 .td-board.kb-board{display:flex;gap:14px;overflow-x:auto;padding-bottom:12px;align-items:stretch}
 .kb-board .td-kcol{flex:1 0 260px;min-width:0;min-height:260px}
