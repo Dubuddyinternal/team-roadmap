@@ -46,6 +46,7 @@
 <script src="accounts.js"></script><!-- Accounts: payment requests, payroll, My payments -->
 <script src="wiki-docs.js"></script><!-- Our Wiki: write documents in the app -->
 <script src="my-todo.js"></script>
+<script src="kanban-space.js"></script><!-- 📋 Kanban board spaces: columns and cards -->
 <script src="one-page-plan.js"></script>
 <script src="marketing-todo.js"></script><!-- ✅ To-do tab in Marketing spaces: To do / In progress / Done, only for chosen people --><!-- 📄 One page plan: this month, a heading per department, one line per thing --><!-- My To-do (Our To-do when shared): everything assigned to / tagging me + my own to-dos -->
 <script>
@@ -1429,6 +1430,16 @@ body.cx-hero #rm-title,body.cx-hero #rm-subtitle{display:none}
 .td-pl-r.done .td-pl-c{background:var(--indigo);border-color:var(--indigo)}
 .td-pl-r.blank .td-pl-c{visibility:hidden}
 @media(max-width:600px){.td-pl{padding:12px 12px 20px}.td-pl-t{padding-right:36px}}
+/* 📋 Kanban board space (kanban-space.js) */
+.td-board.kb-board{display:flex;gap:14px;overflow-x:auto;padding-bottom:12px;align-items:stretch}
+.kb-board .td-kcol{flex:1 0 260px;min-width:0;min-height:260px}
+.kb-board .td-kcol.kover{background:var(--indigo-soft);outline:2px dashed var(--indigo);outline-offset:-2px}
+.kb-board .td-kcard.kdragging{opacity:.45}
+.kb-board .td-kcard.kdrop-before{box-shadow:0 -3px 0 0 var(--indigo)}
+.kb-board .td-kcard.kdrop-after{box-shadow:0 3px 0 0 var(--indigo)}
+.kb-note{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-line}
+.kb-addcol{flex:0 0 140px;align-self:flex-start;border:1px dashed var(--line-strong);background:none;border-radius:12px;padding:12px;font:inherit;font-size:13px;font-weight:600;color:var(--muted);cursor:pointer}
+.kb-addcol:hover{border-color:var(--indigo);color:var(--indigo)}
 .td-board-wrap{margin:12px 0}
 .td-board-bar{display:flex;align-items:center;gap:8px;margin-bottom:12px}
 .td-board-tag{font:inherit;font-size:13px;font-weight:600;padding:7px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:inherit;min-width:180px}
@@ -5250,8 +5261,14 @@ button.dl-dtag:hover{background:#c7dcff}
   <div class="dialog" role="dialog" aria-modal="true" style="max-width:560px">
     <h3>Space templates</h3>
     <div class="dlg-body">
-      <div class="hint" style="margin-bottom:12px">Pick a template — the space appears in the sidebar for the whole team. More templates coming; starting with these two.</div>
+      <div class="hint" style="margin-bottom:12px">Pick a template — the space appears in the sidebar for the whole team.</div>
       <div class="tpl-grid">
+        <button class="tpl-card" data-tpl="kanban">
+          <span class="tpl-emoji">📋</span>
+          <span class="tpl-name">Kanban board</span>
+          <span class="tpl-desc">A simple board for any work — write cards and drag them from To do to Done. Rename the columns or add your own.</span>
+          <span class="tpl-by">To do · In progress · Done</span>
+        </button>
         <button class="tpl-card" data-tpl="marketing">
           <span class="tpl-emoji">📣</span>
           <span class="tpl-name">Marketing</span>
@@ -6044,6 +6061,7 @@ function currentSpaceRef(){
   if(view==="bugs") return {key:"bugs:main", obj:_bugsMainSpace(), name:"Bugs"};
   if(view==="cbugs"){ const cs=(CSPACES.list||[]).find(x=>x.id===activeCspace); return cs?{key:"cs:"+cs.id,obj:cs,name:cs.name}:null; }
   if(view==="disc"){ const cs=currentDisc(); return cs?{key:"cs:"+cs.id,obj:cs,name:cs.name}:null; }
+  if(view==="kanban"){ const cs=currentKanban(); return cs?{key:"cs:"+cs.id,obj:cs,name:cs.name}:null; }
   if(view==="campaign"){ const cs=currentCampaign(); return cs?{key:"cs:"+cs.id,obj:cs,name:cs.name}:null; }
   if(view==="watch"){ const cs=currentWatch(); return cs?{key:"cs:"+cs.id,obj:cs,name:cs.name}:null; }
   if(view==="horizon"){ const cs=currentHorizon(); return cs?{key:"cs:"+cs.id,obj:cs,name:cs.name}:null; }
@@ -6430,6 +6448,7 @@ function restorePlace(){
   try{
     // things that must still exist
     if(p.activeCspace && !(CSPACES.list || []).some(x=> x.id === p.activeCspace)) throw 0;
+    if(p.view === "kanban" && !(CSPACES.list || []).some(x=> x.id === p.activeCspace && x.type === "kanban")) throw 0;
     if(p.view === "rmap" && !(RMAPS.maps || []).some(m=> m.id === p.activeRmap)) throw 0;
     const top = String(p.activeModule || "all").split("::")[0];
     if(top !== "all" && !(DATA.modules || []).some(m=> m.key === top)) p.activeModule = firstModuleKey();
@@ -6921,7 +6940,9 @@ function normalizeCspaces(c){
   c.list = (c.list || []).filter(x=> x && typeof x === "object");   // an empty entry is skipped, not a crash
   c.list.forEach(x=>{
     if(!x.id) x.id = "cs-" + Math.random().toString(36).slice(2,8);
-    x.type = ["scrum","discovery","content","module","research","competitor","social","pdt","marketing","campaign","watch","horizon","maverick","process","procdept"].includes(x.type) ? x.type : "bugs";
+    if(x.kb) x.type = "kanban";   // a page still open on an older version saves it back as "bugs"
+    x.type = ["kanban","scrum","discovery","content","module","research","competitor","social","pdt","marketing","campaign","watch","horizon","maverick","process","procdept"].includes(x.type) ? x.type : "bugs";
+    if(x.type === "kanban") kbNormalize(x);   // kanban-space.js
     if(x.type === "campaign" && window.CX) CX.normalize(x);   // campaign-space.js
     if(x.type === "watch"){ delete x.parent; if(window.WX) WX.normalize(x); }
     if(x.type === "maverick"){ delete x.parent; if(window.MX) MX.normalize(x); }   // maverick-space.js — its own space
@@ -7055,6 +7076,7 @@ function mktOpen(cs){ const v = MKT_OPEN[cs.id]; return v && typeof v==="object"
 // "＋ Add space" inside a Marketing space: the marketing templates
 function openMarketingTemplates(parent){
   const T = [
+    { id:"kanban",     emo:"📋", name:"Kanban board",        meta:"To do · In progress · Done",    desc:"A simple board for any work — write cards and drag them from To do to Done. Rename the columns or add your own." },
     { id:"campaign",   emo:"📣", name:"Create campaign",     meta:"Details · Contents · Calendar", desc:"One sale, one place. Fill in the offer once, list everything that goes out, then arrange it day by day." },
     { id:"social",     emo:"🎯", name:"Social media",        meta:"Ideation · Process · Schedule", desc:"Every post has a reason before it is made and a verdict after it ships — research, hook, CTA, then a board and a calendar." },
     { id:"content",    emo:"📚", name:"Educational content", meta:"Tasks · Budget · Kanban",       desc:"A content section with tasks, deadlines, budgets and the List / Board views — like your exam sections." },
@@ -9074,6 +9096,7 @@ function csIsActive(cs){
   if(cs.type==="marketing" && view==="disc" && activeCspace===cs.id) return true;
   if(view==="disc" && cs.type!=="procdept" && (CSPACES.list||[]).some(x=> x.type==="procdept" && x.parent===cs.id && x.id===activeCspace)) return true;
   if(cs.type==="marketing") return (CSPACES.list||[]).some(x=>x.parent===cs.id && csIsActive(x));
+  if(cs.type==="kanban") return view==="kanban" && activeCspace===cs.id;
   if(cs.type==="campaign") return view==="campaign" && activeCspace===cs.id;
   if(cs.type==="watch") return view==="watch" && activeCspace===cs.id;
   if(cs.type==="horizon") return view==="horizon" && activeCspace===cs.id;
@@ -9092,6 +9115,7 @@ function navToSpace(cs){
     view = "disc"; activeCspace = cs.id; discView = "timeline";
     renderAll(); return;
   }
+  if(cs.type==="kanban"){ view = "kanban"; activeCspace = cs.id; renderAll(); return; }
   if(cs.type==="campaign"){ view = "campaign"; activeCspace = cs.id; campView = "details"; renderAll(); return; }
   if(cs.type==="watch"){ view = "watch"; activeCspace = cs.id; watchView = "companies"; renderAll(); return; }
   if(cs.type==="horizon"){ view = "horizon"; activeCspace = cs.id; horizonView = "topics"; renderAll(); return; }
@@ -9106,7 +9130,7 @@ function navToSpace(cs){
   else { view = "dev"; devSpace = cs.devId || null; devSprint = null; }
   renderAll();
 }
-function csTypeLabel(t){ return t==="scrum"?"Scrum":t==="discovery"?"Product":t==="content"?"Content":t==="module"?"Module":t==="research"?"Research":t==="competitor"?"Competitor":t==="social"?"Social":t==="pdt"?"Product All in One":t==="watch"?"Keep an Eye":t==="horizon"?"Widen our Horizon":t==="maverick"?"Maverick Admin":"Bugs"; }
+function csTypeLabel(t){ return t==="kanban"?"Kanban board":t==="scrum"?"Scrum":t==="discovery"?"Product":t==="content"?"Content":t==="module"?"Module":t==="research"?"Research":t==="competitor"?"Competitor":t==="social"?"Social":t==="pdt"?"Product All in One":t==="watch"?"Keep an Eye":t==="horizon"?"Widen our Horizon":t==="maverick"?"Maverick Admin":"Bugs"; }
 function closeAllList(){ const e=document.getElementById("alllist-back"); if(e) e.remove(); }
 function openAllList(kind){
   closeAllList();
@@ -9215,7 +9239,7 @@ function workTabs(){
   if(view==="watch" && window.WX) return WX.tabs.map(([key,label])=>({key, label}));
   if(view==="horizon" && window.HX) return HX.tabs.map(([key,label])=>({key, label}));
   if(view==="maverick") return [];   /* maverick-space.js draws its own tabs, with counts */
-  if(view==="workshop") return [];   /* workshop.js: one board, no tabs */
+  if(view==="workshop" || view==="kanban") return [];   /* workshop.js, kanban-space.js: one board, no tabs */
   const l = view==="rmap" ? ({lanes:"Lanes", gantt:"Gantt", swimlane:"Swimlanes", wbs:"Project Gantt"}[rmapViewOf(currentRmap())] || "Timeline") : view==="okr" ? "Objectives"
     : (view==="bugs"||view==="cbugs") ? "Board" : view==="content" ? "Board"
     : view==="ideas" ? "Ideas" : view==="admin" ? "Admin" : "Board";
@@ -9251,7 +9275,7 @@ function renderTabs(){
   if(_th) tabFix(_th);
   const actKey = workTabActiveKey();
   let _prevFlow = false;
-  ((view==="social" || view==="campaign" || view==="watch" || view==="horizon" || view==="maverick" || view==="workshop" || (_th && !tabAllowed(_th, "summary"))) ? [] : [{summary:true,label:"Summary"}])
+  ((view==="social" || view==="campaign" || view==="watch" || view==="horizon" || view==="maverick" || view==="workshop" || view==="kanban" || (_th && !tabAllowed(_th, "summary"))) ? [] : [{summary:true,label:"Summary"}])
     .concat(workTabs().filter(t=> !_th || tabAllowed(_th, t.key))).forEach(t=>{
     if(t.flow && _prevFlow){ const ar=document.createElement("span"); ar.className="tab-flow"; ar.textContent="\u2192"; ar.setAttribute("aria-hidden","true"); strip.appendChild(ar); }   // Epics → Backlog → Board
     _prevFlow = !!t.flow;
@@ -9274,8 +9298,8 @@ function renderTabs(){
 }
 function renderHeader(){
   const _rm = view==="rmap" ? RMAPS.maps.find(m=>m.id===activeRmap) : null;
-  $("rm-title").textContent = view==="todo" ? (typeof todoTitle==="function" ? todoTitle() : "My To-do") : view==="admin" ? "Administration" : view==="okr" ? "Team OKRs" : view==="content" ? "Educational Content Roadmap" : view==="ideas" ? "Team Ideas" : view==="dev" ? "Development Board" : view==="bugs" ? "Bugs & Issues" : view==="cbugs" ? ((CSPACES.list.find(x=>x.id===activeCspace)||{}).name || "Bugs board") : view==="disc" ? (((currentDisc()||{}).name) || "Product roadmap") : view==="social" ? (((currentSocial()||{}).name) || "Social Media") : view==="campaign" ? (((currentCampaign()||{}).name) || "Campaign") : view==="watch" ? (((currentWatch()||{}).name) || "Keep an Eye") : view==="maverick" ? (((currentMaverick()||{}).name) || "Maverick Admin") : view==="workshop" ? ((window.WK && WK.title()) || "Workshop") : view==="horizon" ? (((currentHorizon()||{}).name) || "Widen our Horizon") : view==="pdt" ? (((currentPdt()||{}).name) || "Product All in One") : view==="rmap" ? ((_rm && _rm.name) || "Roadmap") : (DATA.title || "Product Roadmap");
-  $("rm-subtitle").textContent = view==="todo"
+  $("rm-title").textContent = view==="todo" ? (typeof todoTitle==="function" ? todoTitle() : "My To-do") : view==="admin" ? "Administration" : view==="okr" ? "Team OKRs" : view==="content" ? "Educational Content Roadmap" : view==="ideas" ? "Team Ideas" : view==="dev" ? "Development Board" : view==="bugs" ? "Bugs & Issues" : view==="cbugs" ? ((CSPACES.list.find(x=>x.id===activeCspace)||{}).name || "Bugs board") : view==="disc" ? (((currentDisc()||{}).name) || "Product roadmap") : view==="social" ? (((currentSocial()||{}).name) || "Social Media") : view==="kanban" ? ((currentKanban()||{}).name || "Kanban board") : view==="campaign" ? (((currentCampaign()||{}).name) || "Campaign") : view==="watch" ? (((currentWatch()||{}).name) || "Keep an Eye") : view==="maverick" ? (((currentMaverick()||{}).name) || "Maverick Admin") : view==="workshop" ? ((window.WK && WK.title()) || "Workshop") : view==="horizon" ? (((currentHorizon()||{}).name) || "Widen our Horizon") : view==="pdt" ? (((currentPdt()||{}).name) || "Product All in One") : view==="rmap" ? ((_rm && _rm.name) || "Roadmap") : (DATA.title || "Product Roadmap");
+  $("rm-subtitle").textContent = (view==="todo" || view==="kanban")
     ? ""
     : view==="okr"
     ? "Objectives for this cycle and the measurable key results that tell us if we're getting there."
@@ -9411,6 +9435,8 @@ function renderHeader(){
       mkStat(T.filter(t=>t.source==="student").length,"From students"),
     );
     updated = BUGS.updated || "\u2014";
+  } else if(view==="kanban"){   /* no Summary tab; keeps the roadmap's numbers off it */
+    updated = "\u2014";
   } else if(view==="ideas"){
     const items = TIDEAS.items;
     const contributors = new Set(items.map(i=>i.owner)).size;
@@ -9665,6 +9691,9 @@ function allTasks(){
   });
   (CSPACES.list||[]).filter(x=>x.type==="procdept" && x.gantt).forEach(cs=>{
     (cs.gantt.own||[]).forEach(t=> out.push({tid:t.tid, task:t, path:procDeptName(cs.id)+" \u00B7 process Timeline", kind:"own", map:cs.gantt}));
+  });
+  (CSPACES.list||[]).filter(x=>x.type==="kanban" && canViewSpace(csRef(x))).forEach(cs=>{
+    cs.kb.cards.forEach(c=> out.push({tid:c.id, task:c, path:cs.name+" \u00B7 Board", kind:"kanban"}));
   });
   // items written straight onto a roadmap (not from any space): map.own = [{tid, title, note, status}]
   ((typeof RMAPS!=="undefined" && RMAPS.maps) || []).forEach(m=>{
@@ -17592,7 +17621,7 @@ function rmapMergedPane(own, wrap, reg){
   wrap.appendChild(bar);
   renderRmapGantt(C, wrap, byTid);
 }
-function csTypeIcon(t){ return ({ discovery:"💡", scrum:"🏃", marketing:"📢", process:"⚙️" })[t] || "📁"; }
+function csTypeIcon(t){ return ({ kanban:"📋", discovery:"💡", scrum:"🏃", marketing:"📢", process:"⚙️" })[t] || "📁"; }
 function rmapMergePicker(m){
   const all = rmapMergeable(), cur = rmapMergedFrom(m).map(x=> x.id);
   rmlModal("⚙ Merge into “" + m.name + "”", [], ()=>{}, { width: 520, noSave: true,
@@ -17880,7 +17909,7 @@ function renderContentRmap(extMap, extOpts){
     if(_ph) bar.classList.add("ph-" + _ph.key);
     if(_ph && it.done) bar.classList.add("done");
     else if(_ph && it.end < todayISO() && entry.task.stage===_ph.key) bar.classList.add("overdue");   // still in that phase past its end
-    const src = _ph ? (it.done ? "\u2713 " : "") + _ph.short : entry.kind==="dev" ? "DEV" : entry.kind==="bug" ? "BUG" : entry.kind==="content" ? "EDU" : entry.kind==="idea" ? "IDEA" : entry.kind==="own" ? "\u270F\uFE0F" : "PROD";
+    const src = _ph ? (it.done ? "\u2713 " : "") + _ph.short : entry.kind==="dev" ? "DEV" : entry.kind==="bug" ? "BUG" : entry.kind==="content" ? "EDU" : entry.kind==="idea" ? "IDEA" : entry.kind==="kanban" ? "BOARD" : entry.kind==="own" ? "\u270F\uFE0F" : "PROD";
     bar.innerHTML = (editMode ? '<span class="tl-h l" title="Drag to change the start date"></span>' : '')
       + '<span class="tl-src"></span><span class="tl-t"></span><span class="tl-dates"></span>'
       + (editMode ? '<span class="tl-h r" title="Drag to change the end date"></span>' : '');
@@ -21245,7 +21274,7 @@ function renderAll(){
           b.insertBefore(chev, b.firstChild);
           b.querySelector(".dot").outerHTML = '<span class="ws-kid-ico">📢</span>';
         } else if(_nested){
-          b.querySelector(".dot").outerHTML = '<span class="ws-kid-ico">'+(cs.type==="social" ? "\uD83C\uDFAF" : cs.type==="campaign" ? "\uD83D\uDCE3" : cs.type==="watch" ? "\uD83D\uDC40" : cs.type==="horizon" ? "\uD83D\uDD2D" : cs.type==="procdept" ? "⚙️" : "\u2022")+'</span>';
+          b.querySelector(".dot").outerHTML = '<span class="ws-kid-ico">'+(cs.type==="social" ? "\uD83C\uDFAF" : cs.type==="kanban" ? "📋" : cs.type==="campaign" ? "\uD83D\uDCE3" : cs.type==="watch" ? "\uD83D\uDC40" : cs.type==="horizon" ? "\uD83D\uDD2D" : cs.type==="procdept" ? "⚙️" : "\u2022")+'</span>';
         }
         /* a department's "Process improvements" space isn't drawn in the sidebar: it opens from this space's ⋯ menu */
         const _pkids = procKidsOf(cs);
@@ -21278,6 +21307,8 @@ function renderAll(){
               ? "Delete \u201C"+cs.name+"\u201D? Its "+(cs.ideas||[]).length+" idea(s) and its Timeline are deleted with it. Department \u201CProcess improvements\u201D spaces stay, with nothing to send to."
               : cs.type==="procdept"
               ? "Remove \u201C"+cs.name+"\u201D? What it already sent stays in \u201C"+((procTarget(cs)||{}).name||"Process Optimization")+"\u201D."
+              : cs.type==="kanban"
+              ? "Delete the board \u201C"+cs.name+"\u201D and its "+cs.kb.cards.length+" card(s)? This can't be undone."
               : cs.type==="campaign"
               ? "Delete the campaign \u201C"+cs.name+"\u201D and its "+((cs.items||[]).length)+" item(s)? This can't be undone."
               : cs.type==="maverick"
@@ -21306,6 +21337,7 @@ function renderAll(){
               if(view==="roadmap" && String(activeModule).indexOf(cs.moduleKey)===0) activeModule = "all";
             }
             if(cs.type==="marketing") CSPACES.list.forEach(x=>{ if(x.parent===cs.id) delete x.parent; });
+            if(cs.type==="kanban" && view==="kanban" && activeCspace===cs.id) view = "roadmap";
             if(cs.type==="campaign" && view==="campaign" && activeCspace===cs.id) view = "roadmap";
             if(cs.type==="watch" && view==="watch" && activeCspace===cs.id) view = "roadmap";
             if(cs.type==="horizon" && view==="horizon" && activeCspace===cs.id) view = "roadmap";
@@ -21506,6 +21538,12 @@ function renderAll(){
     $("mods").innerHTML = "";
     if(!spaceViewAllowed()) { activeCspace = null; view = "roadmap"; defaultView(); if(view==="social"){ view = "okr"; } renderAll(); return; }
     renderContentSocial();
+  }
+  else if(view==="kanban"){
+    $("side-title").style.display = "none";
+    $("mods").innerHTML = "";
+    if(!spaceViewAllowed() || !currentKanban()) { activeCspace = null; view = "roadmap"; defaultView(); if(view==="kanban"){ view = "okr"; } renderAll(); return; }
+    renderContentKanban();
   }
   else if(view==="campaign"){
     $("side-title").style.display = "none";
@@ -26693,7 +26731,7 @@ document.querySelectorAll("#tpl-overlay .tpl-card").forEach(card=>{
   card.onclick = ()=>{
     const type = card.getAttribute("data-tpl");
     $("tpl-overlay").classList.remove("show");
-    openDialog(type==="marketing" ? "New Marketing space" : type==="pdt" ? "New Product All in One space" : type==="social" ? "New Social Media space" : type==="scrum" ? "New Scrum space" : type==="discovery" ? "New Product roadmap space" : type==="process" ? "New Process Optimization space" : type==="content" ? "New Educational content space" : type==="research" ? "New Product Research space" : type==="competitor" ? "New Competitor Analysis space" : type==="watch" ? "New Keep an Eye space" : type==="maverick" ? "New Maverick Admin space" : type==="horizon" ? "New Widen our Horizon space" : "New Bugs space", type==="watch" ? {title:"Keep an Eye"} : type==="maverick" ? {title:"Maverick Admin"} : type==="horizon" ? {title:"Widen our Horizon"} : {}, v=>{
+    openDialog(type==="kanban" ? "New Kanban board" : type==="marketing" ? "New Marketing space" : type==="pdt" ? "New Product All in One space" : type==="social" ? "New Social Media space" : type==="scrum" ? "New Scrum space" : type==="discovery" ? "New Product roadmap space" : type==="process" ? "New Process Optimization space" : type==="content" ? "New Educational content space" : type==="research" ? "New Product Research space" : type==="competitor" ? "New Competitor Analysis space" : type==="watch" ? "New Keep an Eye space" : type==="maverick" ? "New Maverick Admin space" : type==="horizon" ? "New Widen our Horizon space" : "New Bugs space", type==="watch" ? {title:"Keep an Eye"} : type==="maverick" ? {title:"Maverick Admin"} : type==="horizon" ? {title:"Widen our Horizon"} : {}, v=>{
      chooseAccess(v.title, (access, members)=>{
       const cs = { id:"cs-"+Date.now().toString(36), name:v.title, type, access, members: members||{} };
       // made from a Marketing space's "＋ Add space": it lives inside that space (Keep an Eye is always its own space)
@@ -26742,6 +26780,11 @@ document.querySelectorAll("#tpl-overlay .tpl-card").forEach(card=>{
         CSPACES.list.push(cs);
         view = "csnode"; activeCspace = cs.id; activeAnalysis = null; researchOpen = false;
         renderAll(); pushAll();
+      } else if(type==="kanban"){
+        cs.kb = kbNew();
+        CSPACES.list.push(cs);
+        view = "kanban"; activeCspace = cs.id;
+        renderAll(); pushAll();
       } else if(type==="maverick"){
         CSPACES.list.push(cs);
         view = "maverick"; activeCspace = cs.id; maverickView = "all";
@@ -26771,7 +26814,7 @@ document.querySelectorAll("#tpl-overlay .tpl-card").forEach(card=>{
       }
       toast("\u201C"+v.title+"\u201D added to Spaces");
      });
-    }, {hideExtras:true, titleLabel: type==="scrum" ? "Space name (e.g. DYNG Tech Team)" : type==="discovery" ? "Space name (e.g. Dubuddy Product Roadmap)" : type==="process" ? "Space name (e.g. Process Optimization)" : type==="content" ? "Space name (e.g. NEET Content)" : type==="research" ? "Space name (e.g. Dubuddy Discovery)" : type==="competitor" ? "Space name (e.g. Test-prep landscape)" : type==="watch" ? "Space name (e.g. Keep an Eye)" : type==="maverick" ? "Space name (e.g. Maverick Admin)" : type==="horizon" ? "Space name (e.g. Widen our Horizon)" : "Space name (e.g. Panel Bugs)"});
+    }, {hideExtras:true, titleLabel: type==="kanban" ? "Board name (e.g. Office work)" : type==="scrum" ? "Space name (e.g. DYNG Tech Team)" : type==="discovery" ? "Space name (e.g. Dubuddy Product Roadmap)" : type==="process" ? "Space name (e.g. Process Optimization)" : type==="content" ? "Space name (e.g. NEET Content)" : type==="research" ? "Space name (e.g. Dubuddy Discovery)" : type==="competitor" ? "Space name (e.g. Test-prep landscape)" : type==="watch" ? "Space name (e.g. Keep an Eye)" : type==="maverick" ? "Space name (e.g. Maverick Admin)" : type==="horizon" ? "Space name (e.g. Widen our Horizon)" : "Space name (e.g. Panel Bugs)"});
   };
 });
 $("cmt-post").onclick = ()=> postComment();
