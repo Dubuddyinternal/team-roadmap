@@ -360,6 +360,14 @@ function todoAssigned() {
         col: it.sentCardId ? "done" : "todo", write: null,
         open: function () { view = "campaign"; activeCspace = cs.id; campView = "assign"; renderAll(); } });
     });
+    // cards on a 📋 Kanban board (kanban-space.js)
+    if (cs.type === "kanban") cs.kb.cards.forEach(function (c) {
+      if ((c.assignee || "").toLowerCase() !== me.email) return;
+      var k = cs.kb.cols.find(function (x) { return x.id === c.col; });
+      out.push({ key: "kb:" + c.id, hat: "ceo", icon: "📋", src: "Board", title: c.title, where: cs.name,
+        board: cs.name, status: k ? k.name : "", col: c.col === "done" ? "done" : c.col === "todo" ? "todo" : "progress", due: todoISO(c.duedate), write: null,
+        open: function () { navToSpace(cs); } });
+    });
     // Keep an Eye studies
     if (cs.type === "watch") (cs.companies || []).forEach(function (co, n) {
       if (!co.ownerId || co.ownerId !== me.id) return;
