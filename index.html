@@ -1432,7 +1432,9 @@ body.cx-hero #rm-title,body.cx-hero #rm-subtitle{display:none}
 .td-pl-c{flex:none;width:18px;height:18px;margin:4px 0 0;padding:0;border:1.5px solid var(--line-strong);border-radius:5px;background:none;color:#fff;font-size:11px;line-height:14px;font-weight:700;cursor:pointer}
 .td-pl-c:hover{border-color:var(--indigo)}
 .td-pl-r.done .td-pl-c{background:var(--indigo);border-color:var(--indigo)}
-.td-pl-r.blank .td-pl-c{visibility:hidden}
+.td-pl-x{flex:none;width:22px;height:22px;margin:2px 0 0;padding:0;border:0;border-radius:6px;background:none;color:var(--muted);font-size:12px;line-height:22px;cursor:pointer;opacity:.6}
+.td-pl-x:hover,.td-pl-x:focus-visible{opacity:1;color:var(--blocked);background:var(--paper)}
+.td-pl-r.blank .td-pl-c,.td-pl-r.blank .td-pl-x{visibility:hidden}
 @media(max-width:600px){.td-pl{padding:12px 12px 20px}.td-pl-t{padding-right:36px}.td-pl-h{flex-wrap:wrap}.td-pl-h .td-pl-q{order:3;flex:1 1 100%;max-width:none;margin:0}.td-pl-h button{margin-left:auto}}
 /* 📋 Kanban board space (kanban-space.js) */
 .td-board.kb-board{display:flex;gap:14px;overflow-x:auto;padding-bottom:12px;align-items:stretch}
@@ -5548,6 +5550,7 @@ let DATA = null, OKRS = null, CONTENT = null, TIDEAS = null, DEV = null, BUGS = 
 const KCOLS = [ {key:"todo",label:"To Do"}, {key:"progress",label:"In Progress"}, {key:"review",label:"In Review"}, {key:"done",label:"Done"} ];
 const OKR_LEVELS = [ {key:"company",label:"Company"}, {key:"department",label:"Department"}, {key:"team",label:"Team"}, {key:"subteam",label:"Sub-team"}, {key:"individual",label:"Individual"} ];
 let okrFilter = null;   // null = all levels; else a level key to focus
+let okrTab = "work";      // the OKRs page's tab: "work" (Objectives) | "ideas" (💡 Ideas, renderOkrIdeas)
 let okrView2 = "plan";    // "plan" (okr-plan.js, the default) | "tree" (Org tree) | "board"
 let okrBoardMine = false;   // filter every OKR view to the ones I own (objective or key result)
 let okrTreeExpanded = {};
@@ -6212,7 +6215,7 @@ function csOkrUnlink(){
 function csOkrGoto(cs){
   const link = csOkrResolve(cs);
   if(!link){ toast("That objective no longer exists"); return; }
-  view = "okr"; activeCycle = link.cyc.key; okrView2 = "plan"; okrBoardMine = false; okrUnitFClear();   // the Plan has a cell to scroll to
+  view = "okr"; okrTab = "work"; activeCycle = link.cyc.key; okrView2 = okrPlanHides(link.ob, link.cyc) ? "tree" : "plan"; okrBoardMine = false; okrUnitFClear();   // the Plan has a cell to scroll to; a company objective only stands on the Org tree
   renderAll();
   setTimeout(()=>{ const el = document.getElementById("obj-"+link.ob.id); if(el && el.scrollIntoView) el.scrollIntoView({block:"center"}); }, 60);
 }
@@ -6392,7 +6395,7 @@ function placeSnapshot(){
   const page = shown("admin-page") ? "admin" : shown("kim-page") ? "kim" : shown("team-page") ? "team" : "";
   return {
     view, lastWs, activeModule, activeCspace, activeSection, activeRmap, devSpace, activeCycle,
-    okrView2, okrPlanV: 1, paneTab, contentMode, page, adminView, mtView, y: window.scrollY || 0,
+    okrTab, okrView2, okrPlanV: 1, paneTab, contentMode, page, adminView, mtView, y: window.scrollY || 0,
     socialView, discView, pdtView, campView, watchView, horizonView, maverickView, // the tab inside a space
     activeWorkshop,                                                   // the workshop open (workshop.js)
     sxOpen: (window.SX && SX.openState) ? SX.openState() : null,     // a card or idea open in Social Media
@@ -6448,7 +6451,7 @@ function restorePlace(){
   let p = null;
   try{ p = JSON.parse(sessionStorage.getItem(placeKey()) || "null"); }catch(_){ p = null; }
   if(!p || typeof p.view !== "string") return false;
-  const keep = { view, lastWs, activeModule, activeCspace, activeSection, activeRmap, devSpace, activeCycle, okrView2, paneTab, contentMode };
+  const keep = { view, lastWs, activeModule, activeCspace, activeSection, activeRmap, devSpace, activeCycle, okrTab, okrView2, paneTab, contentMode };
   try{
     // things that must still exist
     if(p.activeCspace && !(CSPACES.list || []).some(x=> x.id === p.activeCspace)) throw 0;
@@ -6462,6 +6465,7 @@ function restorePlace(){
     activeCspace = p.activeCspace || null; activeSection = p.activeSection || "all";
     activeRmap = p.activeRmap || null; devSpace = p.devSpace || null; activeCycle = p.activeCycle || activeCycle;
     if(p.okrView2 && p.okrPlanV) okrView2 = p.okrView2;   /* a place saved before the Plan view existed: start on the Plan */ if(p.paneTab) paneTab = p.paneTab; if(p.contentMode) contentMode = p.contentMode;
+    if(p.okrTab === "ideas") okrTab = p.okrTab;
     if(typeof p.socialView === "string") socialView = p.socialView;
     if(typeof p.discView === "string") discView = p.discView;
     if(typeof p.pdtView === "string") pdtView = p.pdtView;
@@ -6478,7 +6482,7 @@ function restorePlace(){
     // put the old values back
     view = keep.view; lastWs = keep.lastWs; activeModule = keep.activeModule; activeCspace = keep.activeCspace;
     activeSection = keep.activeSection; activeRmap = keep.activeRmap; devSpace = keep.devSpace; activeCycle = keep.activeCycle;
-    okrView2 = keep.okrView2; paneTab = keep.paneTab; contentMode = keep.contentMode;
+    okrTab = keep.okrTab; okrView2 = keep.okrView2; paneTab = keep.paneTab; contentMode = keep.contentMode;
     return false;
   }
 }
@@ -6650,7 +6654,7 @@ function okrChip(id){
   b.className = "okr-chip";
   b.textContent = "🎯 O"+f.num;
   b.title = f.ob.title+" · "+f.cyc.name;
-  b.onclick = e => { e.stopPropagation(); activeCycle = f.cyc.key; view = "okr"; renderAll(); };
+  b.onclick = e => { e.stopPropagation(); activeCycle = f.cyc.key; view = "okr"; okrTab = "work"; renderAll(); };
   return b;
 }
 function linkedWork(obId){
@@ -9244,13 +9248,14 @@ function workTabs(){
   if(view==="horizon" && window.HX) return HX.tabs.map(([key,label])=>({key, label}));
   if(view==="maverick") return [];   /* maverick-space.js draws its own tabs, with counts */
   if(view==="workshop" || view==="kanban") return [];   /* workshop.js, kanban-space.js: one board, no tabs */
-  const l = view==="rmap" ? ({lanes:"Lanes", gantt:"Gantt", swimlane:"Swimlanes", wbs:"Project Gantt"}[rmapViewOf(currentRmap())] || "Timeline") : view==="okr" ? "Objectives"
+  if(view==="okr") return [{key:"work",label:"Objectives"},{key:"ideas",label:"💡 Ideas"}];
+  const l = view==="rmap" ? ({lanes:"Lanes", gantt:"Gantt", swimlane:"Swimlanes", wbs:"Project Gantt"}[rmapViewOf(currentRmap())] || "Timeline")
     : (view==="bugs"||view==="cbugs") ? "Board" : view==="content" ? "Board"
     : view==="ideas" ? "Ideas" : view==="admin" ? "Admin" : "Board";
   return [{key:"work",label:l}];
 }
 // which work tab is highlighted while the work pane is showing
-function workTabActiveKey(){ return view==="dev" ? devView : view==="disc" ? discView : view==="social" ? socialView : view==="campaign" ? campView : view==="watch" ? watchView : view==="horizon" ? horizonView : view==="pdt" ? pdtView : "work"; }
+function workTabActiveKey(){ return view==="dev" ? devView : view==="disc" ? discView : view==="social" ? socialView : view==="campaign" ? campView : view==="watch" ? watchView : view==="horizon" ? horizonView : view==="pdt" ? pdtView : view==="okr" ? okrTab : "work"; }
 function applyPaneTab(){
   const su=$("pane-summary"), wk=$("pane-work");
   if(su) su.classList.toggle("show", paneTab==="summary");
@@ -9265,6 +9270,7 @@ function selectWorkTab(key){
   if(view==="watch" && watchView!==key){ watchView=key; renderAll(); return; }
   if(view==="horizon" && horizonView!==key){ horizonView=key; renderAll(); return; }
   if(view==="pdt" && pdtView!==key){ pdtView=key; renderAll(); return; }
+  if(view==="okr" && okrTab!==key){ okrTab=key; okrIdeasS=null; renderAll(); return; }
   applyPaneTab(); renderTabs();
 }
 function renderTabs(){
@@ -11544,7 +11550,7 @@ function renderSidebarOkr(){
   if(activeCycle===null && OKRS.cycles.length) activeCycle = OKRS.cycles[0].key;
   OKRS.cycles.forEach(c=>{
     const score = c.objectives.length ? Math.round(c.objectives.reduce((a,o)=>a+objPct(o),0)/c.objectives.length) : 0;
-    const b = mkSideCard(activeCycle===c.key, ()=>{activeCycle=c.key; renderAll();});
+    const b = mkSideCard(activeCycle===c.key, ()=>{activeCycle=c.key; okrTab="work"; renderAll();});   // 💡 Ideas is one list for every cycle
     b.innerHTML = `<span class="name"></span>
       <div class="bar"><i style="width:${score}%; background:${scoreColor(score)}"></i></div>
       <span class="pct">${score}% · ${c.objectives.length} objectives</span>`;
@@ -11572,7 +11578,7 @@ function renderSidebarOkr(){
     add.onclick = ()=> openDialog("New cycle", {}, v=>{
       const key = v.title.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/(^-|-$)/g,"") + "-" + Date.now().toString(36).slice(-3);
       OKRS.cycles.push({name:v.title, key, objectives:[]});
-      activeCycle = key;
+      activeCycle = key; okrTab = "work";
       saveOkrs(); toast("Cycle added");
     }, {hideExtras:true});
     wrap.appendChild(add);
@@ -11737,7 +11743,8 @@ function okrAddOwned(cyc, parentId, more){   // more: { level, orgUnit } to star
     var _owners = Array.isArray(v.owners) ? v.owners.slice() : [];
     if(!_owners.length && SESSION) _owners=[SESSION.email];
     if(_owners.length){ ob.owners=_owners; ob.assignee=_owners[0]; }
-    cyc.objectives.push(ob); saveOkrs(); toast("Objective added — fine-tune access from the ⚙ on the card");
+    cyc.objectives.push(ob); saveOkrs();
+    toast(view==="okr" && okrView2==="plan" && okrPlanHides(ob, cyc) ? "Company objective added — it's on the Org tree and the Board" : "Objective added — fine-tune access from the ⚙ on the card");
   }, {level:true, alignTo: !parentId, alignOptions: okrAlignOptions(cyc, null), owners:true});
 }
 function okrEditNode(ob, cyc){
@@ -12320,7 +12327,8 @@ function okrInitGoto(id){
   var hit=null;
   (OKRS.cycles||[]).forEach(function(c){ (c.objectives||[]).forEach(function(ob){ (ob.krs||[]).forEach(function(k){ if(okrInits(k).some(function(x){ return x.id===id; })) hit={c:c, ob:ob, k:k}; }); }); });
   if(!hit){ toast("That initiative no longer exists"); return; }
-  view="okr"; activeCycle=hit.c.key; okrBoardMine=false; okrUnitFClear();
+  view="okr"; okrTab="work"; activeCycle=hit.c.key; okrBoardMine=false; okrUnitFClear();
+  if(okrView2==="plan" && okrPlanHides(hit.ob, hit.c)) okrView2="tree";   // the Plan leaves the company's own objectives out
   okrTreeExpanded[hit.ob.id]=true; delete okrInitFold[hit.k.id];
   renderAll();
   setTimeout(function(){
@@ -12448,9 +12456,32 @@ function okrDrawLinks(root){
   svg.innerHTML=out;
 }
 
+/* 💡 Ideas: a tab of its own next to Objectives — the numbered page of Our To-do → 📝 List (todoPlainPage,
+   my-todo.js), for the whole team: write anything, tick it, ✕ deletes it. One list whichever cycle is open:
+   OKRS.ideas = [{ id, t, done }], saved with the OKRs; the ids let two people's changes be combined (merge3).
+   Everyone who may save OKRs can write (okrMaySave); the others read. */
+let okrIdeasL = null, okrIdeasS = null;   // the lines on screen (with the empty one I'm on) · cursor and search
+function okrIdeasKept(L){ return L.filter(x=> x && String(x.t||"").trim()).map(x=> Object.assign({ id:x.id, t:String(x.t) }, x.done ? { done:true } : {})); }
+function renderOkrIdeas(wrap){
+  const saved = okrIdeasKept(Array.isArray(OKRS.ideas) ? OKRS.ideas : []), S = okrIdeasS = okrIdeasS || todoPlainState();
+  if(!okrIdeasL || !jEq(okrIdeasKept(okrIdeasL), saved)){   // a teammate's changes came in: the cursor stays on its idea
+    const on = S.at && okrIdeasL && okrIdeasL[S.at.i];
+    okrIdeasL = saved;
+    if(on){ const i = on.id ? saved.findIndex(x=> x.id===on.id) : saved.length; S.at = i<0 ? null : { i, pos: Math.min(S.at.pos, i<saved.length ? saved[i].t.length : 0) }; }
+  }
+  const L = okrIdeasL;
+  wrap.appendChild(todoPlainPage({ list:L, state:S, title:"Ideas", word:"Idea", del:true, ro:!okrMaySave(),
+    search:"Search ideas…", first:"Write an idea… Enter for the next one", next:"Next idea…", empty:"No ideas yet.",
+    save:()=>{
+      L.forEach(x=>{ if(!x.id && x.t.trim()) x.id = okrOrgId("idea"); });
+      OKRS.ideas = okrIdeasKept(L);   // stays a list when it's empty, so what a teammate adds meanwhile is combined
+      saveQuiet();
+    } }));
+}
 function renderContentOkr(){
   const wrap = $("content");
   wrap.innerHTML = "";
+  if(okrTab==="ideas"){ renderOkrIdeas(wrap); return; }
   const cyc = OKRS.cycles.find(c=>c.key===activeCycle);
   if(!cyc){
     wrap.innerHTML = '<div class="empty">No cycle selected. '+(editMode?'Add one from the left.':'Turn on Edit to add your first cycle (e.g. “Q3 2026”).')+'</div>';
@@ -21605,7 +21636,7 @@ function renderAll(){
     editMode = editMode && leaderMode;
     renderSidebarOkr(); renderContentOkr();
     editMode = _em;
-    if(editMode && !leaderMode){
+    if(editMode && !leaderMode && okrTab!=="ideas"){   // 💡 Ideas is open to the team
       const bar = document.createElement("button");
       bar.className = "vision add-vision";
       bar.style.marginBottom = "16px";
@@ -22218,7 +22249,7 @@ function mtOpenOkrs(id){
         card.appendChild(ul);
       }
       var go=document.createElement("button"); go.className="mt-okr-go"; go.textContent="Open in OKRs \u2192";
-      go.onclick=function(){ close(); closeTeam(); activeCycle=c.key; view="okr"; renderAll(); };
+      go.onclick=function(){ close(); closeTeam(); activeCycle=c.key; view="okr"; okrTab="work"; renderAll(); };
       card.appendChild(go);
       body.appendChild(card);
     });
