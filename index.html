@@ -44,6 +44,7 @@
 <script src="hr.js"></script><!-- HR files: My HR file + Administration → Employees (HR) -->
 <script src="performance.js"></script><!-- 📈 My Performance: OKRs, feedback + senior's review, check-ins, agreements -->
 <script src="accounts.js"></script><!-- Accounts: payment requests, payroll, My payments -->
+<script src="okr-plan.js"></script><!-- OKRs → Plan: department → objective → key result → initiative, with a plan per month and a task per week -->
 <script src="wiki-diagram.js"></script><!-- Our Wiki: flow charts and other diagrams, drawn or imported from Claude (load before wiki-docs.js) -->
 <script src="wiki-docs.js"></script><!-- Our Wiki: write documents in the app -->
 <script src="my-todo.js"></script>
@@ -5547,7 +5548,7 @@ let DATA = null, OKRS = null, CONTENT = null, TIDEAS = null, DEV = null, BUGS = 
 const KCOLS = [ {key:"todo",label:"To Do"}, {key:"progress",label:"In Progress"}, {key:"review",label:"In Review"}, {key:"done",label:"Done"} ];
 const OKR_LEVELS = [ {key:"company",label:"Company"}, {key:"department",label:"Department"}, {key:"team",label:"Team"}, {key:"subteam",label:"Sub-team"}, {key:"individual",label:"Individual"} ];
 let okrFilter = null;   // null = all levels; else a level key to focus
-let okrView2 = "tree";    // "tree" (Org tree, the default) | "board"  (List view retired)
+let okrView2 = "plan";    // "plan" (okr-plan.js, the default) | "tree" (Org tree) | "board"
 let okrBoardMine = false;   // filter every OKR view to the ones I own (objective or key result)
 let okrTreeExpanded = {};
 let okrPermId = null;
@@ -6211,7 +6212,7 @@ function csOkrUnlink(){
 function csOkrGoto(cs){
   const link = csOkrResolve(cs);
   if(!link){ toast("That objective no longer exists"); return; }
-  view = "okr"; activeCycle = link.cyc.key; if(okrView2!=="tree") okrView2 = "board";
+  view = "okr"; activeCycle = link.cyc.key; okrView2 = "plan"; okrBoardMine = false; okrUnitFClear();   // the Plan has a cell to scroll to
   renderAll();
   setTimeout(()=>{ const el = document.getElementById("obj-"+link.ob.id); if(el && el.scrollIntoView) el.scrollIntoView({block:"center"}); }, 60);
 }
@@ -6391,7 +6392,7 @@ function placeSnapshot(){
   const page = shown("admin-page") ? "admin" : shown("kim-page") ? "kim" : shown("team-page") ? "team" : "";
   return {
     view, lastWs, activeModule, activeCspace, activeSection, activeRmap, devSpace, activeCycle,
-    okrView2, paneTab, contentMode, page, adminView, mtView, y: window.scrollY || 0,
+    okrView2, okrPlanV: 1, paneTab, contentMode, page, adminView, mtView, y: window.scrollY || 0,
     socialView, discView, pdtView, campView, watchView, horizonView, maverickView, // the tab inside a space
     activeWorkshop,                                                   // the workshop open (workshop.js)
     sxOpen: (window.SX && SX.openState) ? SX.openState() : null,     // a card or idea open in Social Media
@@ -6460,7 +6461,7 @@ function restorePlace(){
     view = p.view; lastWs = p.lastWs || lastWs; activeModule = p.activeModule || "all";
     activeCspace = p.activeCspace || null; activeSection = p.activeSection || "all";
     activeRmap = p.activeRmap || null; devSpace = p.devSpace || null; activeCycle = p.activeCycle || activeCycle;
-    if(p.okrView2) okrView2 = p.okrView2; if(p.paneTab) paneTab = p.paneTab; if(p.contentMode) contentMode = p.contentMode;
+    if(p.okrView2 && p.okrPlanV) okrView2 = p.okrView2;   /* a place saved before the Plan view existed: start on the Plan */ if(p.paneTab) paneTab = p.paneTab; if(p.contentMode) contentMode = p.contentMode;
     if(typeof p.socialView === "string") socialView = p.socialView;
     if(typeof p.discView === "string") discView = p.discView;
     if(typeof p.pdtView === "string") pdtView = p.pdtView;
@@ -11725,8 +11726,8 @@ function okrIsAbove(ob){
 function okrTreeKrToggle(id){ okrTreeExpanded[id]=!okrTreeExpanded[id]; renderAll(); }
 function okrMini(txt,title,fn){ var b=document.createElement("button"); b.className="okrtree-mini"; b.textContent=txt; b.title=title; b.onclick=function(e){ e.stopPropagation(); fn(); }; return b; }
 
-function okrAddOwned(cyc, parentId){
-  var preset={ level: "", owners: (SESSION?[SESSION.email]:[]) };
+function okrAddOwned(cyc, parentId, more){   // more: { level, orgUnit } to start with
+  var preset=Object.assign({ level: "", owners: (SESSION?[SESSION.email]:[]) }, more);
   openDialog("New objective", preset, function(v){
     var ob={ id:"ob-"+cyc.key+"-"+Date.now().toString(36), title:v.title, krs:[] }; var _lv=(v.level||"").trim(); if(_lv) ob.level=_lv;
     if(v.note) ob.note=v.note;
@@ -12323,7 +12324,7 @@ function okrInitGoto(id){
   okrTreeExpanded[hit.ob.id]=true; delete okrInitFold[hit.k.id];
   renderAll();
   setTimeout(function(){
-    var el=document.querySelector('.okri-r[data-init="'+id+'"]'); if(!el) return;
+    var el=document.querySelector('[data-init="'+id+'"]'); if(!el) return;
     el.scrollIntoView({block:"center", inline:"center"}); el.classList.add("okr-flash"); setTimeout(function(){ el.classList.remove("okr-flash"); }, 1200);
   }, 60);
 }
@@ -12456,8 +12457,8 @@ function renderContentOkr(){
     return;
   }
   var _tg=document.createElement('div'); _tg.className='okr-modetg';
-  if(okrView2!=='tree' && okrView2!=='board') okrView2='tree';   // old sessions may still hold "list"
-  [['tree','Org tree'],['board','Board']].forEach(function(m){ var b=document.createElement('button'); b.className='okr-mode'+(okrView2===m[0]?' on':''); b.textContent=m[1]; b.onclick=function(){ okrView2=m[0]; renderAll(); }; _tg.appendChild(b); });
+  if(['plan','tree','board'].indexOf(okrView2)<0) okrView2='plan';   // old sessions may still hold "list"
+  [['plan','Plan'],['tree','Org tree'],['board','Board']].forEach(function(m){ var b=document.createElement('button'); b.className='okr-mode'+(okrView2===m[0]?' on':''); b.textContent=m[1]; b.onclick=function(){ okrView2=m[0]; renderAll(); }; _tg.appendChild(b); });
   var _canImp = (typeof canEditHere==="function") ? canEditHere() : editMode;
   if(_canImp){
     var _imp=document.createElement('button'); _imp.className='okr-mode okr-imp'; _imp.textContent='\u2b06 Import OKRs';
@@ -12479,6 +12480,7 @@ function renderContentOkr(){
   _fbar.appendChild(_seg);
   okrArea = "";   /* the org dropdown on the DEPARTMENT band is the filter now */
   wrap.appendChild(_fbar);
+  if(okrView2==='plan'){ renderOkrPlan(cyc, wrap); return; }
   if(okrView2==='tree'){ renderOkrTree(cyc, wrap); return; }
   renderOkrBoard(cyc, wrap); return;
   const _scopeL = okrBoardScope(cyc);
