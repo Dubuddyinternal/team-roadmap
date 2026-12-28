@@ -35,11 +35,14 @@ function months(cyc) {
   const name = String(cyc.name || ""), half = /\bH([12])\b/i.exec(name), q = /\bQ([1-4])\b/i.exec(name), yr = /\b(20\d\d)\b/.exec(name);
   const mo = /\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b/i.exec(name);
   const set = /^(20\d\d)-(\d\d)$/.exec(cyc.start || "");
-  let y = yr ? +yr[1] : new Date().getFullYear(), m = null;
+  let y = yr ? +yr[1] : null, m = null;
   if (set) { y = +set[1]; m = +set[2] - 1; }
   else if (mo) m = MONTHS.findIndex(x => x.slice(0, 3).toLowerCase() === mo[1].slice(0, 3).toLowerCase());
   else if (q) m = (q[1] - 1) * 3;
   else if (half) m = (half[1] - 1) * 6;
+  if (m !== null && y === null) {                      // "January-March": the one nearest to today, so in December it's next year's
+    const now = new Date(), far = Y => Math.abs(new Date(Y, m + (half ? 3 : 1), 15) - now), Y = now.getFullYear(); y = [Y - 1, Y, Y + 1].sort((a, b) => far(a) - far(b))[0];
+  }
   const list = [];
   for (let i = 0; i < (half ? 6 : 3); i++) list.push(m === null ? { k: "m" + (i + 1), name: "Month " + (i + 1) } : { k: "m" + (i + 1), name: MONTHS[(m + i) % 12], y: y + Math.floor((m + i) / 12), m: (m + i) % 12 });
   return list;
@@ -146,6 +149,7 @@ function objCell(cyc, o) {
   const ob = o.ob, td = h("td", "okp-obj st2"), can = okrCanEdit(ob), p = objRollupPct(ob); td.id = "obj-" + ob.id;
   const t = h("div", "okp-t"); t.append(h("b", "", "O" + o.num + ": "), ob.title); td.appendChild(t);
   if (o.unit) td.appendChild(h("span", "okp-unit", o.unit));
+  if (ob.note) { const n = h("div", "okp-note", window.RT ? RT.plain(ob.note) : ob.note); n.title = n.textContent; td.appendChild(n); }
   const w = people(okrOwners(ob)); if (w) td.appendChild(w);
   if (ob.krs.length) { const s = h("span", "okp-pct " + scoreClass(p), p + "%"); s.title = "Average of its key results"; td.appendChild(s); }
   tools(td, [can && ["＋ KR", "Add a key result", () => addKr(ob)], can && ["✎", "Edit objective", () => okrEditNode(ob, cyc)], can && ["⚙", "Permissions", () => okrPermOpen(ob)], okrCanDelete(ob) && ["×", "Delete objective", () => delObj(cyc, ob), "x"]]);
@@ -402,6 +406,7 @@ button.okp-step{cursor:pointer}button.okp-step:hover{border-color:var(--indigo)}
 .okp-dep{background:#E8EAEE;text-align:center;font-weight:600}.okp-obj{background:#FFE9A6}.okp-kr{background:#E8EAEE}.okp-init{background:#B9E6C4}
 .okp-init.done{background:#D9F0DF}.okp-init.done .okp-t{text-decoration:line-through;color:#5B6B60}
 .okp-t{overflow-wrap:anywhere}.okp-who{font-size:10.5px;color:#5A544F;margin-top:3px;overflow-wrap:anywhere}.okp-who.late{color:var(--blocked);font-weight:600}
+.okp-note{font-size:10.5px;color:#6B5A2A;margin-top:4px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .okp-unit{display:inline-block;margin-top:4px;font-size:10px;background:rgba(255,255,255,.6);border-radius:5px;padding:1px 6px}
 .okp-pct{display:inline-block;margin-top:5px;font-size:11px;font-weight:700}
 .okp-bar{height:4px;border-radius:9px;background:rgba(0,0,0,.12);margin-top:7px;overflow:hidden}.okp-bar i{display:block;height:100%}
