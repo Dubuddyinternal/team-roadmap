@@ -15,6 +15,8 @@
                    s1:"done"|"block", …, needs:{ <initiative id>:true } }, m2:…, m3:… }
      m1 = the cycle's first month.   s1…s4 = how that week's task went (none = to do).
      needs = initiatives whose previous month has to be finished first (orange arrows).
+   Under a department's name there's room for a few words, shown in brackets: click the
+   box to write. OKRS.depNotes = { <department>: "…" }, the same in every cycle.
    A cycle's first month is read from its name ("Q1 2027", "Jan–Mar 2027"); it can be
    set by hand (cycle.start = "2027-01") when the name doesn't say.
 
@@ -26,7 +28,7 @@
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const WEEKS = [1, 2, 3, 4], DAYS = ["1–7", "8–14", "15–21", "22–end"];
-let ED = null;                                         // the cell being written in: { id, m, f, draft, sel }
+let ED = null;                                         // the cell being written in: { id, m, f, draft, sel }; f "dep" = the words under a department (id)
 let POS = { cyc: null, x: 0, y: 0 };                   // where the table is scrolled to, kept over redraws
 let full = false, drawing = false, askStart = false;
 const pref = (k, v) => { try { if (v === undefined) return localStorage.getItem("okrplan-" + k); localStorage.setItem("okrplan-" + k, v); } catch (_) { } return null; };
@@ -113,11 +115,17 @@ function setMonth(id, k, fn) {
   if (Object.keys(p).length) f.it.plan = p; else delete f.it.plan;
   okrKrIds(f.ob); return true;
 }
+/* the words under a department's name; brackets typed around them are dropped, they're drawn anyway */
+const depNote = id => (OKRS.depNotes || {})[id] || "";
+function setDepNote(id, text) {
+  const t = text.replace(/\s+/g, " ").trim().replace(/^\(([^()]*)\)$/, "$1").trim(); if (t === depNote(id)) return false;
+  const all = Object.assign({}, OKRS.depNotes); if (t) all[id] = t; else delete all[id]; OKRS.depNotes = all; return true;
+}
 /* close the open cell and keep what was written; `next` opens another one */
 function commit(next) {
   const e = ED; ED = next || null;
   if (!e) { if (next) renderAll(); return; }
-  const changed = setMonth(e.id, e.m, m => {
+  const changed = e.f === "dep" ? setDepNote(e.id, e.draft) : setMonth(e.id, e.m, m => {
     if (e.f === "plan") { m.do = steps(e.draft.do).join("\n"); m.target = e.draft.target.trim(); if (e.draft.needs) m.needs = e.draft.needs; }
     else m[e.f] = e.draft.trim();
   });
@@ -172,6 +180,19 @@ function companyCard() {
     td.classList.add("can"); td.addEventListener("click", e => { if (!e.target.closest("button")) okrNorthStarEdit(); });
   }
   td.appendChild(d); return td;
+}
+function depCell(g) {
+  const td = h("td", "okp-dep st1"), note = depNote(g.id); td.appendChild(h("div", "okp-t", g.name));
+  if (g.id === "none") { td.title = "Edit an objective (✎) and pick its level and department"; return td; }
+  if (ED && ED.f === "dep" && ED.id === g.id) {
+    td.classList.add("ed"); const a = box("textarea", ED.draft, "Note for " + g.name, "e.g. CUET, NEET", v => { ED.draft = v; }); a.rows = 2; td.appendChild(a); td._focus = [a];
+    td.addEventListener("keydown", e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); ED = null; renderAll(); } else if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); commit(); } });
+    td.addEventListener("focusout", () => setTimeout(() => { if (!drawing && ED && ED.f === "dep" && ED.id === g.id && td.isConnected && !td.contains(document.activeElement) && document.hasFocus()) commit(); }, 0));
+    return td;
+  }
+  if (note) td.appendChild(h("div", "okp-depn", "(" + note + ")"));
+  if (editMode) open(td, note ? "" : "＋ Add note", g.name, () => { const to = { id: g.id, m: null, f: "dep", draft: note }; if (ED) commit(to); else { ED = to; renderAll(); } });
+  return td;
 }
 function objCell(cyc, o) {
   const ob = o.ob, td = h("td", "okp-obj st2"), can = okrCanEdit(ob), p = objRollupPct(ob); td.id = "obj-" + ob.id;
@@ -360,8 +381,7 @@ function render(cyc, wrap) {
       const tr = h("tr");
       if (r.g !== g0) {
         if (g0) { const s = h("tr", "sp"); s.appendChild(h("td")).colSpan = 4 + list.reduce((x, m) => x + (m.open ? 6 : 2), 0); body.appendChild(s); }
-        const g = g0 = r.g, td = h("td", "okp-dep st1"); td.rowSpan = rows.filter(x => x.g === g).length; td.appendChild(h("div", "okp-t", g.name));
-        if (g.id === "none") td.title = "Edit an objective (✎) and pick its level and department";
+        const g = g0 = r.g, td = depCell(g); td.rowSpan = rows.filter(x => x.g === g).length;
         tr.appendChild(td);
       }
       if (r.add) {
@@ -398,7 +418,7 @@ function render(cyc, wrap) {
   const td = root.querySelector("td.ed");
   if (td) {                                            // the cell being written in: put the cursor back where it was
     td.querySelectorAll("textarea").forEach(t => t._grow()); const b = td._focus, t = b[ED.sel ? ED.sel.i : 0] || b[0]; t.focus({ preventScroll: true });
-    if (ED.sel) t.setSelectionRange(ED.sel.a, ED.sel.b); else { t.setSelectionRange(t.value.length, t.value.length); td.scrollIntoView({ block: "nearest", inline: "nearest" }); }
+    if (ED.sel) t.setSelectionRange(ED.sel.a, ED.sel.b); else { t.setSelectionRange(t.value.length, t.value.length); (ED.f === "dep" ? t : td).scrollIntoView({ block: "nearest", inline: "nearest" }); }
     const keep = () => { const i = b.indexOf(document.activeElement); if (ED && i >= 0) ED.sel = { i, a: b[i].selectionStart, b: b[i].selectionEnd }; }; ["keyup", "input", "mouseup", "focusin"].forEach(x => td.addEventListener(x, keep));
   } else if (ED) ED = null;                            // it isn't on screen any more (filtered out, deleted)
   lines(root);
@@ -429,7 +449,7 @@ button.okp-step{cursor:pointer}button.okp-step:hover{border-color:var(--indigo)}
 .okp-dia{flex:0 0 170px;height:76px;display:flex;align-items:center;justify-content:center;font-size:12px;position:relative;z-index:0;color:#1F1D1B}
 .okp-dia:before{content:"";position:absolute;inset:0;background:#E8EAEE;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);z-index:-1}
 .okp-no{position:absolute;z-index:1;background:var(--paper);padding:0 5px;font-size:11.5px;line-height:18px}
-.okp-scroll{overflow:auto;max-height:calc(100vh - 70px);border:1.5px solid #8A8680;border-radius:12px;background:var(--card);overscroll-behavior-x:contain}
+.okp-scroll{isolation:isolate;overflow:auto;max-height:calc(100vh - 70px);border:1.5px solid #8A8680;border-radius:12px;background:var(--card);overscroll-behavior-x:contain}
 .okp-in{position:relative;width:max-content;min-width:100%;display:flex;align-items:stretch}.okp-in>*{flex:none}.okp-in>table{align-self:flex-start}
 .okp table{border-collapse:separate;border-spacing:5px;font-size:12px;line-height:1.38;color:#1F1D1B}
 .okp th{position:sticky;top:0;z-index:4;background:var(--card);font-weight:600;font-size:12px;text-align:left;padding:4px 6px;white-space:nowrap}
@@ -450,7 +470,7 @@ button.okp-step{cursor:pointer}button.okp-step:hover{border-color:var(--indigo)}
 .okp-ns{position:sticky;top:80px}.okp-nsl{font-size:10.5px;font-weight:600;color:#A83E12}
 .okp-nst{font-size:17px;line-height:1.3;font-weight:700;margin-top:6px;overflow-wrap:anywhere}.okp-nsn{font-size:11.5px;color:#5A544F;margin-top:7px;overflow-wrap:anywhere}.okp-ns .okp-fig{text-align:center}
 .okp-nsb{margin-top:10px;border:1px solid var(--line-strong);background:var(--card);color:#A83E12;border-radius:7px;font:600 11.5px var(--disp);padding:5px 9px;cursor:pointer}.okp-nsb:hover{border-color:var(--indigo)}
-.okp-dep{background:#E8EAEE;text-align:center;font-weight:600}.okp-obj{background:#FFE9A6}.okp-kr{background:#E8EAEE}.okp-init{background:#B9E6C4}
+.okp-dep{background:#E8EAEE;text-align:center;font-weight:600}.okp-depn{font-size:11.5px;font-weight:400;color:#4A4541;margin-top:3px;overflow-wrap:anywhere}.okp-dep .okp-add{display:block;margin-top:4px;font-weight:400;color:#6B665F}.okp td.okp-dep.ed{background:#E8EAEE;padding:8px 5px;border-color:rgba(0,0,0,.07);box-shadow:0 0 0 5px var(--card);z-index:3}.okp td.okp-dep.ed textarea{margin-top:5px;text-align:center}.okp-obj{background:#FFE9A6}.okp-kr{background:#E8EAEE}.okp-init{background:#B9E6C4}
 .okp-init.done{background:#D9F0DF}.okp-init.done .okp-t{text-decoration:line-through;color:#5B6B60}
 .okp-t{overflow-wrap:anywhere}.okp-who{font-size:10.5px;color:#5A544F;margin-top:3px;overflow-wrap:anywhere}.okp-who.late{color:var(--blocked);font-weight:600}
 .okp-note{font-size:10.5px;color:#6B5A2A;margin-top:4px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
