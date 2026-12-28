@@ -99,7 +99,7 @@ async function renderPerformance() {
   var okrAvg = okrs.list.length ? Math.round(okrs.list.reduce(function (a, x) { return a + objPct(x.ob); }, 0) / okrs.list.length) : null;
   var okrTile = tile(okrAvg == null ? "—" : okrAvg + "%", "OKR progress", okrs.list.length ? okrs.list.length + " objective" + (okrs.list.length === 1 ? "" : "s") + (okrs.cyc ? " · " + (okrs.cyc.name || okrs.cyc.key) : "") : "no OKRs this cycle");
   okrTile.classList.add("go"); okrTile.title = "Open the OKRs" + (mine ? " (My OKRs)" : "");
-  okrTile.onclick = function () { closePerformance(); if (okrs.cyc) activeCycle = okrs.cyc.key; if (mine && typeof okrBoardMine !== "undefined") okrBoardMine = true; view = "okr"; renderAll(); window.scrollTo(0, 0); };
+  okrTile.onclick = function () { closePerformance(); if (okrs.cyc) activeCycle = okrs.cyc.key; if (mine && typeof okrBoardMine !== "undefined") okrBoardMine = true; view = "okr"; okrTab = "work"; renderAll(); window.scrollTo(0, 0); };
 
   var mSec = perfSection("📅 Month by month"); body.appendChild(mSec.el);
   mSec.body.appendChild(perfEl("div", "hint", "Loading…"));
@@ -336,7 +336,7 @@ function perfOkrSection(okrs, u, mine) {
   var acts = perfEl("div", "perf-okracts");
   var see = perfEl("button", "btn", "🎯 See in OKRs →"); see.type = "button";
   see.title = "Open this cycle on the OKRs page" + (mine ? ", filtered to My OKRs" : "");
-  see.onclick = function () { closePerformance(); if (okrs.cyc) activeCycle = okrs.cyc.key; if (mine && typeof okrBoardMine !== "undefined") okrBoardMine = true; view = "okr"; renderAll(); window.scrollTo(0, 0); };
+  see.onclick = function () { closePerformance(); if (okrs.cyc) activeCycle = okrs.cyc.key; if (mine && typeof okrBoardMine !== "undefined") okrBoardMine = true; view = "okr"; okrTab = "work"; renderAll(); window.scrollTo(0, 0); };
   acts.appendChild(see);
   if (mine && typeof okrOpenCheckin === "function") {
     var up = perfEl("button", "btn save", "✏️ Update my OKRs"); up.type = "button";
