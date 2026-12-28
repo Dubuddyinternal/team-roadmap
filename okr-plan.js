@@ -128,7 +128,8 @@ function edit(id, k, f) {
   const to = { id, m: k, f, draft: f === "plan" ? { do: m.do || "", target: m.target || "", needs: Object.assign({}, m.needs) } : m[f] || "" };
   if (ED) commit(to); else { ED = to; renderAll(); }
 }
-function addFor(cyc, g) { okrAddOwned(cyc, null, { level: okrLevelsList().find(x => okrTierForLevel(x) === 1) || "", orgUnit: g.id }); }
+/* a new objective for one department. A department that is only a name on its objectives ("area:…", e.g. from Import OKRs) passes on that name */
+function addFor(cyc, g) { okrAddOwned(cyc, null, Object.assign({ level: okrLevelsList().find(x => okrTierForLevel(x) === 1) || okrOrgTiers()[0] }, /^area:/.test(g.id) ? { area: g.name } : { orgUnit: g.id })); }
 function addKr(ob) {
   openDialog("New key result", { current: 0, target: 100, unit: "%" }, v => {
     const kr = { title: v.title, current: Number(v.current) || 0, target: Number(v.target) || 0, unit: v.unit };
@@ -326,6 +327,7 @@ function render(cyc, wrap) {
   groups.forEach(g => {
     if (!g.objs.length) rows.push({ g, cyc });
     g.objs.forEach(o => { objs.push(o); if (!o.ob.krs.length) rows.push({ g, o, cyc }); o.ob.krs.forEach((kr, ki) => { const l = okrInits(kr); if (!l.length) rows.push({ g, o, kr, ki, cyc }); l.forEach(it => rows.push({ g, o, kr, ki, it, cyc })); }); });
+    if (editMode && g.objs.length && g.id !== "none") rows.push({ g, cyc, add: true });      // under its last yellow box: ＋ Add objective
   });
 
   const bar = h("div", "okp-top"), sel = okrBandFilter(cyc); if (sel) bar.appendChild(sel);
@@ -360,8 +362,11 @@ function render(cyc, wrap) {
         if (g0) { const s = h("tr", "sp"); s.appendChild(h("td")).colSpan = 4 + list.reduce((x, m) => x + (m.open ? 6 : 2), 0); body.appendChild(s); }
         const g = g0 = r.g, td = h("td", "okp-dep st1"); td.rowSpan = rows.filter(x => x.g === g).length; td.appendChild(h("div", "okp-t", g.name));
         if (g.id === "none") td.title = "Edit an objective (✎) and pick its level and department";
-        if (editMode && g.id !== "none" && !/^area:/.test(g.id)) tools(td, [["＋ Objective", "Add an objective for " + g.name, () => addFor(cyc, g)]]);
         tr.appendChild(td);
+      }
+      if (r.add) {
+        const g = r.g, td = h("td", "st2"); td.appendChild(act("okp-big y", "＋ Add objective", "Add an objective for " + g.name, () => addFor(cyc, g)));
+        tr.className = "ad"; tr.appendChild(td); tr.appendChild(h("td")).colSpan = 2 + list.reduce((x, m) => x + (m.open ? 6 : 2), 0); body.appendChild(tr); return;
       }
       if (!r.o) { const g = r.g, td = h("td", "okp-none st2"); td.colSpan = 3; if (editMode) td.appendChild(act("okp-big", "＋ Add objective", "Add the first objective for " + g.name, () => addFor(cyc, g))); else td.textContent = "No objectives yet"; tr.appendChild(td); }
       else if (r.o !== o0) { o0 = r.o; const td = objCell(cyc, r.o); td.rowSpan = rows.filter(x => x.o === o0).length; tr.appendChild(td); k0 = null; }
@@ -434,7 +439,7 @@ button.okp-step{cursor:pointer}button.okp-step:hover{border-color:var(--indigo)}
 .okp th.g{background:#A6DFB4;border-radius:14px;text-align:center;box-shadow:0 0 0 5px var(--card)}
 .okp th.gap{text-align:center;font-size:15px;padding:0;vertical-align:top;line-height:26px}
 .okp td{position:relative;vertical-align:middle;border-radius:9px;padding:8px 9px;box-sizing:border-box;border:1px solid rgba(0,0,0,.07)}
-.okp td.gap,.okp tr.sp td{background:none;border:none;padding:0}.okp td.gap,.okp th.gap{min-width:22px;width:22px}.okp tr.sp td{height:9px}
+.okp td.gap,.okp tr.sp td,.okp tr.ad td:not(.st1){background:none;border:none;padding:0}.okp td.gap,.okp th.gap{min-width:22px;width:22px}.okp tr.sp td{height:9px}
 .okp .st1,.okp .st2,.okp .st3,.okp .st4{position:sticky;z-index:3;box-shadow:0 0 0 5px var(--card)}.okp th.st1,.okp th.st2,.okp th.st3,.okp th.st4{z-index:6}
 .okp .st1{left:5px;width:96px;min-width:96px;max-width:96px;padding-left:5px;padding-right:5px}.okp .st2{left:106px;width:132px;min-width:132px;max-width:132px}.okp .st3{left:243px;width:138px;min-width:138px;max-width:138px}.okp .st4{left:386px;width:134px;min-width:134px;max-width:134px}
 .okp td[colspan].st3,.okp td[colspan].st2{max-width:none}
@@ -461,7 +466,7 @@ button.okp-step{cursor:pointer}button.okp-step:hover{border-color:var(--indigo)}
 .okp-plan{background:#F1F2F5;width:206px;min-width:206px;max-width:206px;height:84px}.okp-wk{background:#F1F2F5;width:112px;min-width:112px;max-width:112px;text-align:center}
 .okp-plan ul{margin:0;padding-left:15px}.okp-plan li{margin:0}.okp-target{margin-top:3px}.okp-need{font-size:11px;color:#B84E1C;margin-top:3px}.okp-need button{border:none;background:none;color:inherit;cursor:pointer;padding:0 3px;font:inherit}
 .okp-off{background:repeating-linear-gradient(135deg,#F8F7F5 0 6px,#F2F0ED 6px 12px)}.okp-none{background:#FAF9F7;text-align:center;color:var(--muted);font-size:11.5px}
-.okp-big{border:1px dashed var(--line-strong);background:none;border-radius:8px;padding:9px 6px;width:100%;font:600 11.5px var(--disp);color:var(--indigo);cursor:pointer}
+.okp-big{border:1px dashed var(--line-strong);background:none;border-radius:8px;padding:9px 6px;width:100%;font:600 11.5px var(--disp);color:var(--indigo);cursor:pointer}.okp-big.y{background:#FFF7DC;border-color:#D8B64A;color:#A83E12}.okp-big.y:hover{background:#FFE9A6}
 .okp td.can{cursor:text}.okp td.can:hover{border-color:var(--indigo)}.okp td.can:focus-visible{outline:2px solid var(--indigo);outline-offset:0}
 .okp-add{font-size:11.5px;color:#A29C95}.okp td.can:hover .okp-add{color:var(--indigo)}
 .okp-wk.now{box-shadow:inset 0 0 0 1.5px #2F7CC4}.okp-wk.done{background:#D5EFDC}.okp-wk.done .okp-t{color:#3F6B4D}.okp-wk.block{background:#FBDAD3}.okp-block{font-size:10.5px;font-weight:600;color:#A32A1F;margin-top:2px}

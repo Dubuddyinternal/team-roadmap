@@ -11732,12 +11732,13 @@ function okrIsAbove(ob){
 function okrTreeKrToggle(id){ okrTreeExpanded[id]=!okrTreeExpanded[id]; renderAll(); }
 function okrMini(txt,title,fn){ var b=document.createElement("button"); b.className="okrtree-mini"; b.textContent=txt; b.title=title; b.onclick=function(e){ e.stopPropagation(); fn(); }; return b; }
 
-function okrAddOwned(cyc, parentId, more){   // more: { level, orgUnit } to start with
+function okrAddOwned(cyc, parentId, more){   // more: { level, orgUnit, area } to start with
   var preset=Object.assign({ level: "", owners: (SESSION?[SESSION.email]:[]) }, more);
   openDialog("New objective", preset, function(v){
     var ob={ id:"ob-"+cyc.key+"-"+Date.now().toString(36), title:v.title, krs:[] }; var _lv=(v.level||"").trim(); if(_lv) ob.level=_lv;
     if(v.note) ob.note=v.note;
     okrApplyUnit(ob, v);
+    if(more && more.area && !ob.orgUnit && okrTierForLevel(ob.level)===1) ob.area=more.area;   // the department it was added under
     var al = parentId || (v.alignsTo||"");
     if(al) ob.alignsTo=al;
     var _owners = Array.isArray(v.owners) ? v.owners.slice() : [];
