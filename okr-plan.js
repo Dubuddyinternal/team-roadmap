@@ -256,6 +256,11 @@ function line(svg, pts, color, w) {
   p.setAttribute("d", d); p.setAttribute("fill", "none"); p.setAttribute("stroke", color); p.setAttribute("stroke-width", w);
   t.setAttribute("d", "M" + e + "L" + [k[0] - u[1] * 4, k[1] + u[0] * 4] + "L" + [k[0] + u[1] * 4, k[1] - u[0] * 4] + "Z"); t.setAttribute("fill", color); svg.append(p, t);
 }
+/* the orange arrows stop at the columns that stay put, instead of showing through the gaps between their cells */
+function trim(root) {
+  const inn = root.querySelector(".okp-in"), sv = inn && inn.querySelector(":scope > svg"), th = root.querySelector("th.st4"); if (!sv || !th) return;
+  sv.style.clipPath = "inset(0 0 0 " + Math.max(0, th.getBoundingClientRect().right - inn.getBoundingClientRect().left + 5) + "px)";
+}
 function lines(root) {
   const at = (el, base) => { const r = el.getBoundingClientRect(), b = base.getBoundingClientRect(); return { l: r.left - b.left, r: r.right - b.left, t: r.top - b.top, b: r.bottom - b.top, x: (r.left + r.right) / 2 - b.left, y: (r.top + r.bottom) / 2 - b.top }; };
   const out = root.querySelector(":scope > svg"), size = (s, el) => { s.setAttribute("width", el.offsetWidth); s.setAttribute("height", el.offsetHeight); s.innerHTML = ""; };
@@ -269,7 +274,7 @@ function lines(root) {
     }
   }
   const inn = root.querySelector(".okp-in"), sv = inn && inn.querySelector(":scope > svg"); if (!sv) return;
-  size(sv, inn); const used = {};
+  size(sv, inn); trim(root); const used = {};
   inn.querySelectorAll("td[data-cell$='|plan']").forEach(td => {
     const [id, k] = td.dataset.cell.split("|"), f = findInit(id), i = +k.slice(1), need = f && Object.keys(monthOf(f.it, k).needs || {});
     if (!need || !need.length) return;
@@ -343,7 +348,7 @@ function render(cyc, wrap) {
     if (POS.cyc === cyc.key) { sc.scrollLeft = POS.x; sc.scrollTop = POS.y; }
     else if (now && now.i > 0) { const x = root.querySelector(`th[data-m="${now.k}"]`), l = root.querySelector("th.st4"); sc.scrollLeft = x.getBoundingClientRect().left - l.getBoundingClientRect().right - 26; }   // start at this month
     POS = { cyc: cyc.key, x: sc.scrollLeft, y: sc.scrollTop };
-    sc.addEventListener("scroll", () => { if (sc.isConnected) { POS.x = sc.scrollLeft; POS.y = sc.scrollTop; } }, { passive: true });
+    sc.addEventListener("scroll", () => { if (sc.isConnected) { POS.x = sc.scrollLeft; POS.y = sc.scrollTop; trim(root); } }, { passive: true });
   }
   const td = root.querySelector("td.ed");
   if (td) {                                            // the cell being written in: put the cursor back where it was
