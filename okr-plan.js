@@ -1,6 +1,8 @@
 /* =====================================================================
    OKR PLAN — OKRs → Objectives → Plan: from strategy to weekly tasks, on one
-   table. Every department's objectives → key results → initiatives, and next to
+   table. First the company with its North Star metric (OKRS.northStar, the same one as on
+   the Org tree), one tall card for the whole table; then every department's objectives
+   → key results → initiatives, and next to
    each initiative what it does in every month of the cycle: a short plan, a
    target, and one task a week (W1 to W4). Above and below it, the loop the team
    works in: strategy → OKRs → initiatives → monthly planning → weekly check-in
@@ -63,7 +65,7 @@ function deptOf(ob, byId) {
     if ((cur.area || "").trim()) return { id: "area:" + cur.area.trim().toLowerCase(), name: cur.area.trim() };
     cur = cur.alignsTo ? byId[cur.alignsTo] : null;
   }
-  return /^company/i.test((ob.level || "").trim()) ? { id: "company", name: "Company" } : { id: "none", name: "No department yet" };
+  return /^company/i.test((ob.level || "").trim()) ? { id: "company", name: "Whole company" } : { id: "none", name: "No department yet" };
 }
 function table(cyc) {
   const byId = {}; cyc.objectives.forEach(o => { byId[o.id] = o; });
@@ -145,6 +147,25 @@ function delInit(kr, it) {
 /* ------------------------------------------------------------ the cells */
 function people(list) { const t = list.map(okrOwnerName).filter(Boolean).join(", "); return t ? h("div", "okp-who", t) : null; }
 function tools(td, list) { const l = list.filter(Boolean); if (!l.length) return; const d = h("div", "okp-acts"); l.forEach(x => d.appendChild(act(x[3] || "", x[0], x[1], x[2]))); td.appendChild(d); }
+/* the company: one tall card beside every department, with the North Star metric. Its words stay in view while the table scrolls */
+function companyCell(n) {
+  const ns = OKRS.northStar || {}, td = h("td", "okp-co"), d = h("div", "okp-ns"), cur = Number(ns.current) || 0, tgt = Number(ns.target) || 0; td.rowSpan = n;
+  d.appendChild(h("div", "okp-nsl", "★ North Star metric"));
+  if (ns.title) {
+    d.appendChild(h("div", "okp-nst", ns.title));
+    if (tgt || cur) {
+      const p = tgt ? Math.max(0, Math.min(100, Math.round(cur / tgt * 100))) : 0;
+      if (tgt) { const bar = h("div", "okp-bar"), i = h("i"); i.style.width = p + "%"; i.style.background = scoreColor(p); bar.appendChild(i); d.appendChild(bar); }
+      d.appendChild(h("div", "okp-fig", fmt(cur) + (tgt ? " / " + fmt(tgt) : "") + (ns.unit ? " " + ns.unit : "") + (tgt ? " · " + p + "%" : "")));
+    }
+    if (ns.note) d.appendChild(h("div", "okp-nsn", window.RT ? RT.plain(ns.note) : ns.note));
+  } else if (!editMode) d.appendChild(h("div", "okp-nsn", "Not written yet"));
+  if (editMode) {
+    d.appendChild(act("okp-nsb", ns.title ? "✎ Edit" : "＋ Write it here", ns.title ? "Edit the North Star metric" : "Write the one number the whole company works towards", okrNorthStarEdit));
+    td.classList.add("can"); td.addEventListener("click", e => { if (!e.target.closest("button")) okrNorthStarEdit(); });
+  }
+  td.appendChild(d); return td;
+}
 function objCell(cyc, o) {
   const ob = o.ob, td = h("td", "okp-obj st2"), can = okrCanEdit(ob), p = objRollupPct(ob); td.id = "obj-" + ob.id;
   const t = h("div", "okp-t"); t.append(h("b", "", "O" + o.num + ": "), ob.title); td.appendChild(t);
@@ -235,12 +256,12 @@ function step(cls, title, when, text, tip, fn) {
 }
 const arrow = txt => { const a = h("div", "okp-arr"); if (txt) a.appendChild(h("span", "", txt)); return a; };
 function loop(rows, objs, list, now) {
-  const its = rows.filter(r => r.it), krs = objs.reduce((n, o) => n + o.ob.krs.length, 0), avg = objs.length ? Math.round(objs.reduce((n, o) => n + objRollupPct(o.ob), 0) / objs.length) : 0, ns = OKRS.northStar && OKRS.northStar.title;
+  const its = rows.filter(r => r.it), krs = objs.reduce((n, o) => n + o.ob.krs.length, 0), avg = objs.length ? Math.round(objs.reduce((n, o) => n + objRollupPct(o.ob), 0) / objs.length) : 0;
   const span = list.length === 6 ? "(half-year)" : "(quarter)", n1 = (n, w) => n + " " + w + (n === 1 ? "" : "s"), mo = now ? list[now.i] : list[0], planned = its.filter(r => { const m = monthOf(r.it, mo.k); return m.do || m.target; }).length;
   let wk = "Is this week's task done? Any blockers?";
   if (now) { const t = its.map(r => monthOf(r.it, now.k)).filter(m => m["w" + now.w]), d = t.filter(m => m["s" + now.w] === "done").length, x = t.filter(m => m["s" + now.w] === "block").length; if (t.length) wk = "This week: " + d + " of " + t.length + " done" + (x ? ", " + x + " blocked" : ""); }
   const top = h("div", "okp-flow"), bot = h("div", "okp-flow back"), check = typeof okrOpenCheckin === "function" ? () => okrOpenCheckin() : null;
-  top.append(step("", "Strategy", "(1 year)", ns || "Where we are going", ns ? "The North Star: " + ns : "Set the North Star to show it here", editMode ? okrNorthStarEdit : null), arrow(),
+  top.append(step("", "Strategy", "(1 year)", "Where we are going", "Where the company is going: its North Star metric is the first card of the table"), arrow(),
     step("y a-okr", "OKRs", span, objs.length ? n1(objs.length, "objective") + ", " + n1(krs, "key result") + " · " + avg + "%" : "Goals and how we measure them", "Goals and how we measure them"), arrow(),
     step("g", "Initiatives", span, its.length ? n1(its.length, "initiative") + ", " + its.filter(r => r.it.st === "done").length + " done" : "Projects that move the numbers", "Projects that move the numbers"), arrow(),
     step("b a-plan", "Monthly planning", "(1 hour)", its.length ? mo.name + ": " + planned + " of " + its.length + " planned" : "Heads agree plans together", "Heads agree the month's plans together"));
@@ -301,7 +322,8 @@ function render(cyc, wrap) {
   const bar = h("div", "okp-top"), sel = okrBandFilter(cyc); if (sel) bar.appendChild(sel);
   const pick = h("select", "okrb-unitf"); [["all", "Every week"], ["now", "Weeks of " + (now ? "this month" : list[0].name)], ["none", "Months only"]].forEach(o => pick.appendChild(new Option(o[1], o[0]))); pick.value = weeks; pick.title = "How much of each month to show"; pick.onchange = () => { pref("weeks", pick.value); POS.cyc = null; renderAll(); }; bar.appendChild(pick);
   if ((askStart && editMode) || list[0].m === undefined) { const l = h("label", "okp-start", "First month "), i = h("input"); i.type = "month"; if (list[0].m !== undefined) i.value = list[0].y + "-" + String(list[0].m + 1).padStart(2, "0"); i.disabled = !editMode; i.title = editMode ? "The first month of this cycle" : "Someone who can edit OKRs can set this"; i.onchange = () => { if (/^20\d\d-\d\d$/.test(i.value)) cyc.start = i.value; else delete cyc.start; askStart = false; saveOkrs(); }; l.appendChild(i); bar.appendChild(l); }
-  if (rows.some(r => r.it && Object.keys(r.it.plan || {}).some(k => r.it.plan[k].needs))) bar.appendChild(h("span", "okp-key", "Orange arrow: the next step needs this first"));
+  if (rows.some(r => r.it && Object.keys(r.it.plan || {}).some(k => r.it.plan[k].needs))) bar.appendChild(h("span", "okp-key", "Orange arrow: needs this first"));
+  if (now && now.i > 0 && rows.length) bar.appendChild(act("okrb-unitf", "Go to " + now.name + " →", "Scroll to this month", () => { const sc = root.querySelector(".okp-scroll"), x = root.querySelector(`th[data-m="${now.k}"]`), l = root.querySelector("th.st4"); sc.scrollTo({ left: sc.scrollLeft + x.getBoundingClientRect().left - sc.getBoundingClientRect().left - (l.offsetLeft - root.querySelector("th.st1").offsetLeft + l.offsetWidth) - 36, behavior: "smooth" }); }));
   bar.appendChild(h("span", "okp-sp"));
   const mine = wrap.querySelector(".okrb-toolbar"); if (mine) { bar.appendChild(mine.firstChild); mine.remove(); }   // All OKRs / My OKRs, in the same row
   bar.append(act("okrb-unitf", flow ? "Hide the steps" : "Show the steps", "The loop around the table: strategy, planning, reviews", () => { pref("flow", flow ? "off" : "on"); renderAll(); }), act("okrb-unitf" + (full ? " on" : ""), full ? "✕ Close full screen" : "⤢ Full screen", "Use the whole window, e.g. in the monthly planning meeting", () => { full = !full; renderAll(); }));
@@ -313,7 +335,7 @@ function render(cyc, wrap) {
   } else {
     const sc = h("div", "okp-scroll"), inn = h("div", "okp-in"), tb = h("table"), hd = h("thead"), r1 = h("tr"), r2 = h("tr"), body = h("tbody");
     const th = (r, cls, t, c, rs) => { const x = h("th", cls, t); if (c > 1) x.colSpan = c; if (rs) x.rowSpan = rs; r.appendChild(x); return x; };
-    [["Department", "st1"], ["Objective", "st2"], ["Key result", "st3"], ["Initiative", "st4 g"]].forEach(x => th(r1, "hd " + x[1], x[0], 1, 2));
+    [["Company", "co"], ["Department", "st1"], ["Objective", "st2"], ["Key result", "st3"], ["Initiative", "st4 g"]].forEach(x => th(r1, "hd " + x[1], x[0], 1, 2));
     list.forEach((m, i) => {
       th(r1, "gap", i ? "→" : "", 1, 2); const x = th(r1, "mo" + (now && now.i === i ? " now" : ""), m.name + (now && now.i === i ? " · now" : ""), m.open ? 5 : 1); x.dataset.m = m.k;
       if (!i && editMode && m.m !== undefined) x.appendChild(act("okp-ms", "✎", "Change the first month of this cycle", () => { askStart = !askStart; renderAll(); }));
@@ -322,7 +344,7 @@ function render(cyc, wrap) {
     });
     hd.append(r1, r2); let g0, o0, k0;
     rows.forEach((r, n) => {
-      const tr = h("tr");
+      const tr = h("tr"); if (!n) tr.appendChild(companyCell(rows.length + groups.length - 1));   // the rows and the gaps between departments
       if (r.g !== g0) {
         if (g0) { const s = h("tr", "sp"); s.appendChild(h("td")).colSpan = 4 + list.reduce((x, m) => x + (m.open ? 6 : 2), 0); body.appendChild(s); }
         const g = g0 = r.g, td = h("td", "okp-dep st1"); td.rowSpan = rows.filter(x => x.g === g).length; td.appendChild(h("div", "okp-t", g.name));
@@ -350,7 +372,6 @@ function render(cyc, wrap) {
   if (sc) {
     root.classList.toggle("slim", root.clientWidth < 960);
     if (POS.cyc === cyc.key) { sc.scrollLeft = POS.x; sc.scrollTop = POS.y; }
-    else if (now && now.i > 0) { const x = root.querySelector(`th[data-m="${now.k}"]`), l = root.querySelector("th.st4"); sc.scrollLeft = x.getBoundingClientRect().left - l.getBoundingClientRect().right - 26; }   // start at this month
     POS = { cyc: cyc.key, x: sc.scrollLeft, y: sc.scrollTop };
     sc.addEventListener("scroll", () => { if (sc.isConnected) { POS.x = sc.scrollLeft; POS.y = sc.scrollTop; trim(root); } }, { passive: true });
   }
@@ -373,7 +394,7 @@ const CSS_TEXT = `
 .okp{position:relative;padding:0 22px}
 .okp>svg,.okp-in>svg{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}
 .okp.full{position:fixed;inset:0;z-index:90;background:var(--paper);overflow:auto;padding:14px 26px 20px}
-.okp-top{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:24px}.okp-top select.okrb-unitf{max-width:190px}.okp-sp{flex:1}
+.okp-top{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:24px}.okp-top select.okrb-unitf{max-width:152px}.okp-sp{flex:1}
 .okp-start{font-size:12px;color:var(--muted)}.okp-start input{border:1px solid var(--line-strong);border-radius:99px;padding:5px 10px;font:inherit;background:var(--card);color:var(--ink)}
 .okp-key{font-size:12px;color:#B84E1C}
 .okp-flow{display:flex;align-items:center;margin:0 0 18px}.okp-flow.back{margin:20px 0 26px}
@@ -403,6 +424,11 @@ button.okp-step{cursor:pointer}button.okp-step:hover{border-color:var(--indigo)}
 .okp .st1{left:5px;width:96px;min-width:96px;max-width:96px;padding-left:5px;padding-right:5px}.okp .st2{left:106px;width:132px;min-width:132px;max-width:132px}.okp .st3{left:243px;width:138px;min-width:138px;max-width:138px}.okp .st4{left:386px;width:134px;min-width:134px;max-width:134px}
 .okp td[colspan].st3{max-width:none}
 .okp.slim .st1,.okp.slim .st2,.okp.slim .st3{position:relative;left:auto;z-index:1}.okp.slim th.st1,.okp.slim th.st2,.okp.slim th.st3{position:sticky;left:auto;z-index:4}.okp.slim .st4{left:0}
+.okp .co,.okp .okp-co{width:138px;min-width:138px;max-width:138px;text-align:center}
+.okp td.okp-co{background:var(--indigo-soft);border:1.5px solid #F0B99C;vertical-align:top;padding:16px 9px}.okp td.okp-co.can{cursor:pointer}
+.okp-ns{position:sticky;top:80px}.okp-nsl{font-size:10.5px;font-weight:600;color:#A83E12}
+.okp-nst{font-size:17px;line-height:1.3;font-weight:700;margin-top:6px;overflow-wrap:anywhere}.okp-nsn{font-size:11.5px;color:#5A544F;margin-top:7px;overflow-wrap:anywhere}.okp-ns .okp-fig{text-align:center}
+.okp-nsb{margin-top:10px;border:1px solid var(--line-strong);background:var(--card);color:#A83E12;border-radius:7px;font:600 11.5px var(--disp);padding:5px 9px;cursor:pointer}.okp-nsb:hover{border-color:var(--indigo)}
 .okp-dep{background:#E8EAEE;text-align:center;font-weight:600}.okp-obj{background:#FFE9A6}.okp-kr{background:#E8EAEE}.okp-init{background:#B9E6C4}
 .okp-init.done{background:#D9F0DF}.okp-init.done .okp-t{text-decoration:line-through;color:#5B6B60}
 .okp-t{overflow-wrap:anywhere}.okp-who{font-size:10.5px;color:#5A544F;margin-top:3px;overflow-wrap:anywhere}.okp-who.late{color:var(--blocked);font-weight:600}
