@@ -99,7 +99,7 @@ function findInit(id) {
 }
 const canPlan = (ob, kr, it) => okrInitCanEdit(ob, kr) || (okrInList(it.owners) && okrMaySave());
 const monthOf = (it, k) => (it.plan && it.plan[k]) || {};
-const steps = t => String(t || "").split("\n").map(x => x.replace(/^\s*[-•*]\s+/, "").trim()).filter(Boolean);
+const steps = t => String(t || "").split("\n").map(x => x.replace(/^\s*(?:[-•*]|\d{1,2}[.)])\s+/, "").trim()).filter(Boolean);   // they're numbered when shown, so a "1." or "-" typed in front goes
 
 /* ------------------------------------------------------------ writing */
 /* change one month of an initiative; empty things are taken out again */
@@ -273,7 +273,7 @@ function planCell(row, mo, i, list, all) {
     keys(td, it.id, mo.k, "plan", list); td._focus = [a, t]; return td;
   }
   const l = steps(m.do);
-  if (l.length) { const u = h("ul"); l.forEach(x => u.appendChild(h("li", "", x))); td.appendChild(u); }
+  if (l.length) { const u = h("ol"); l.forEach(x => u.appendChild(h("li", "", x))); td.appendChild(u); }
   if (m.target) { const t = h("div", "okp-target"); t.append(h("b", "", "Target: "), m.target); td.appendChild(t); }
   if (i > 0) Object.keys(m.needs || {}).forEach(id => { const x = label(id); if (x) td.appendChild(h("div", "okp-need", "↳ after " + x)); });
   if (can) open(td, l.length || m.target ? "" : "＋ Plan and target", name, () => edit(it.id, mo.k, "plan"));
@@ -504,7 +504,7 @@ button.okp-step{cursor:pointer}button.okp-step:hover{border-color:var(--indigo)}
 .okp-acts button{border:1px solid var(--line-strong);background:var(--card);color:var(--ink);border-radius:6px;font:600 10.5px/1.2 var(--disp);padding:4px 6px;cursor:pointer;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.12)}.okp-acts button:hover{border-color:var(--indigo);color:var(--indigo)}.okp-acts .x:hover{border-color:#C9372C;color:#C9372C}
 .okp-ir{margin:0;gap:7px}.okp-ir .okp-t{flex:1;min-width:0}
 .okp-plan{background:#F1F2F5;width:206px;min-width:206px;max-width:206px;height:84px}.okp-wk{background:#F1F2F5;width:112px;min-width:112px;max-width:112px;text-align:center}
-.okp-plan ul{margin:0;padding-left:15px}.okp-plan li{margin:0}.okp-target{margin-top:3px}.okp-need{font-size:11px;color:#B84E1C;margin-top:3px}.okp-need button{border:none;background:none;color:inherit;cursor:pointer;padding:0 3px;font:inherit}
+.okp-plan ol{margin:0;padding-left:21px;list-style:decimal}.okp-plan li{margin:0}.okp-target{margin-top:3px}.okp-need{font-size:11px;color:#B84E1C;margin-top:3px}.okp-need button{border:none;background:none;color:inherit;cursor:pointer;padding:0 3px;font:inherit}
 .okp-off{background:repeating-linear-gradient(135deg,#F8F7F5 0 6px,#F2F0ED 6px 12px)}.okp-none{background:#FAF9F7;text-align:center;color:var(--muted);font-size:11.5px}
 .okp-big{border:1px dashed var(--line-strong);background:none;border-radius:8px;padding:9px 6px;width:100%;font:600 11.5px var(--disp);color:var(--indigo);cursor:pointer}.okp-big.y{background:#FFF7DC;border-color:#D8B64A;color:#A83E12}.okp-big.y:hover{background:#FFE9A6}
 .okp td.can{cursor:text}.okp td.can:hover{border-color:var(--indigo)}.okp td.can:focus-visible{outline:2px solid var(--indigo);outline-offset:0}
