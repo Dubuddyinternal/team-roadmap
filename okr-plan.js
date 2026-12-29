@@ -5,13 +5,13 @@
    with its objectives → key results → initiatives. A small team: the company's own
    objectives aren't in this table (they're on the Org tree and the Board). Next to
    each initiative what it does in every month of the cycle: a short plan, a
-   target, and one task a week (W1 to W4). Above and below it, the loop the team
+   target, and what to do each week (W1 to W4). Above and below it, the loop the team
    works in: strategy → OKRs → initiatives → monthly planning → weekly check-in
    → month-end review → (quarter finished?) → quarter review.
 
    Objectives, key results and initiatives are the same ones the Org tree and the
    Board show (index.html). The only new data is on an initiative:
-     plan = { m1:{ do:"one line per step", target:"…", w1:"…", …, w4:"…",
+     plan = { m1:{ do:"one line per step", target:"…", w1:"one task per line", …, w4:"…",
                    s1:"done"|"block", …, needs:{ <initiative id>:true } }, m2:…, m3:… }
      m1 = the cycle's first month.   s1…s4 = how that week's task went (none = to do).
      needs = initiatives whose previous month has to be finished first (orange arrows).
@@ -142,7 +142,7 @@ function commit(next) {
   if (!e) { if (next) renderAll(); return; }
   const changed = e.f === "dep" ? setDep(e.id, e.draft) : setMonth(e.id, e.m, m => {
     if (e.f === "plan") { m.do = steps(e.draft.do).join("\n"); m.target = e.draft.target.trim(); if (e.draft.needs) m.needs = e.draft.needs; }
-    else m[e.f] = e.draft.trim();
+    else m[e.f] = steps(e.draft).join("\n");
   });
   if (changed) saveOkrs(); else renderAll();
 }
@@ -253,7 +253,7 @@ function keys(td, id, k, f, list) {
     if (e.key === "Tab") {
       const b = [...td.querySelectorAll("textarea,input,select")], at = b.indexOf(document.activeElement); if (e.shiftKey ? at > 0 : at < b.length - 1) return;
       e.preventDefault(); go(e.shiftKey ? -1 : 1);
-    } else if (e.key === "Enter" && !e.shiftKey && (f !== "plan" || e.target.tagName === "INPUT" || e.metaKey || e.ctrlKey)) { e.preventDefault(); if (e.metaKey || e.ctrlKey) commit(); else go(1); }
+    } else if (e.key === "Enter" && !e.shiftKey && (e.target.tagName === "INPUT" || e.metaKey || e.ctrlKey)) { e.preventDefault(); if (e.metaKey || e.ctrlKey) commit(); else go(1); }
   });
   td.addEventListener("focusout", () => setTimeout(() => { if (!drawing && ED && ED.id === id && ED.m === k && ED.f === f && td.isConnected && !td.contains(document.activeElement) && document.hasFocus()) commit(); }, 0));
 }
@@ -282,11 +282,11 @@ function planCell(row, mo, i, list, all) {
 function weekCell(row, mo, w, list, now) {
   const it = row.it, m = monthOf(it, mo.k), f = "w" + w, s = m["s" + w] || "", td = h("td", "okp-wk" + (s ? " " + s : "") + (now && now.k === mo.k && now.w === w ? " now" : "")), can = canPlan(row.o.ob, row.kr, it), name = it.title + ", " + mo.name + " week " + w; td.dataset.cell = it.id + "|" + mo.k + "|" + f;
   if (ED && ED.id === it.id && ED.m === mo.k && ED.f === f) {
-    td.classList.add("ed"); const a = box("textarea", ED.draft, "Task for " + name, "This week's task", v => { ED.draft = v; }); a.rows = 2; td.appendChild(a); keys(td, it.id, mo.k, f, list); td._focus = [a]; return td;
+    td.classList.add("ed"); const a = box("textarea", ED.draft, "Tasks for " + name, "One task per line", v => { ED.draft = v; }); a.rows = 2; td.appendChild(a); keys(td, it.id, mo.k, f, list); td._focus = [a]; return td;
   }
   if (m[f]) {
     const names = { "": "To do", done: "Done", block: "Blocked" }, nx = { "": "done", done: "block", block: "" }[s];
-    td.appendChild(h("div", "okp-t", m[f]));
+    const l = steps(m[f]); if (l.length > 1) { const u = h("ol", "okp-t"); l.forEach(x => u.appendChild(h("li", "", x))); td.appendChild(u); } else td.appendChild(h("div", "okp-t", m[f]));
     const b = act("okp-s", s === "done" ? "✓" : s === "block" ? "!" : "", names[s] + (can ? " — click for " + names[nx] : ""), () => { if (setMonth(it.id, mo.k, x => { x["s" + w] = nx; })) saveOkrs(); }); b.disabled = !can; td.appendChild(b);
     if (s === "block") td.appendChild(h("div", "okp-block", "Blocked"));
   }
@@ -510,7 +510,7 @@ button.okp-step{cursor:pointer}button.okp-step:hover{border-color:var(--indigo)}
 .okp td.can{cursor:text}.okp td.can:hover{border-color:var(--indigo)}.okp td.can:focus-visible{outline:2px solid var(--indigo);outline-offset:0}
 .okp-add{font-size:11.5px;color:#A29C95}.okp td.can:hover .okp-add{color:var(--indigo)}
 .okp-wk.now{box-shadow:inset 0 0 0 1.5px #2F7CC4}.okp-wk.done{background:#D5EFDC}.okp-wk.done .okp-t{color:#3F6B4D}.okp-wk.block{background:#FBDAD3}.okp-block{font-size:10.5px;font-weight:600;color:#A32A1F;margin-top:2px}
-.okp-wk .okp-t{padding:0 8px}
+.okp-wk .okp-t{padding:0 8px}.okp-wk ol.okp-t{margin:0;padding:0 0 0 17px;text-align:left;list-style:decimal}.okp-wk ol li:first-child{padding-right:12px}
 .okp-s{position:absolute;top:4px;right:4px;width:16px;height:16px;padding:0;border-radius:50%;border:1.5px solid #A9A49D;background:var(--card);color:#fff;font:700 10px/13px var(--disp);cursor:pointer;opacity:.55}.okp-s:disabled{cursor:default}.okp-s:not(:disabled):hover{opacity:1;border-color:var(--indigo)}
 .done>.okp-s{background:var(--done);border-color:var(--done);opacity:1}.block>.okp-s{background:#C9372C;border-color:#C9372C;opacity:1}
 .okp td.ed{background:#fff;padding:4px;border-color:var(--indigo);box-shadow:0 0 0 2px var(--indigo);z-index:2}
