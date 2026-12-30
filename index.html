@@ -49,7 +49,8 @@
 <script src="wiki-docs.js"></script><!-- Our Wiki: write documents in the app -->
 <script src="my-todo.js"></script>
 <script src="todo-checklist.js"></script><!-- ✓ Checklist: My / Our To-do as boxes with round ticks (after my-todo.js) -->
-<script src="kanban-space.js"></script><!-- 📋 Kanban board spaces: columns and cards -->
+<script src="kanban-space.js"></script>
+<script src="editing-space.js"></script><!-- ✂️ Editing board: one calendar of every video waiting for the editor --><!-- 📋 Kanban board spaces: columns and cards -->
 <script src="one-page-plan.js"></script>
 <script src="marketing-todo.js"></script><!-- ✅ To-do tab in Marketing spaces: To do / In progress / Done, only for chosen people --><!-- 📄 One page plan: this month, a heading per department, one line per thing --><!-- My To-do (Our To-do when shared): everything assigned to / tagging me + my own to-dos -->
 <script>
@@ -6070,6 +6071,7 @@ function currentSpaceRef(){
   if(view==="cbugs"){ const cs=(CSPACES.list||[]).find(x=>x.id===activeCspace); return cs?{key:"cs:"+cs.id,obj:cs,name:cs.name}:null; }
   if(view==="disc"){ const cs=currentDisc(); return cs?{key:"cs:"+cs.id,obj:cs,name:cs.name}:null; }
   if(view==="kanban"){ const cs=currentKanban(); return cs?{key:"cs:"+cs.id,obj:cs,name:cs.name}:null; }
+  if(view==="editing"){ const cs=currentEditing(); return cs?{key:"cs:"+cs.id,obj:cs,name:cs.name}:null; }
   if(view==="campaign"){ const cs=currentCampaign(); return cs?{key:"cs:"+cs.id,obj:cs,name:cs.name}:null; }
   if(view==="watch"){ const cs=currentWatch(); return cs?{key:"cs:"+cs.id,obj:cs,name:cs.name}:null; }
   if(view==="horizon"){ const cs=currentHorizon(); return cs?{key:"cs:"+cs.id,obj:cs,name:cs.name}:null; }
@@ -6457,6 +6459,7 @@ function restorePlace(){
     // things that must still exist
     if(p.activeCspace && !(CSPACES.list || []).some(x=> x.id === p.activeCspace)) throw 0;
     if(p.view === "kanban" && !(CSPACES.list || []).some(x=> x.id === p.activeCspace && x.type === "kanban")) throw 0;
+    if(p.view === "editing" && !(CSPACES.list || []).some(x=> x.id === p.activeCspace && x.type === "editing")) throw 0;
     if(p.view === "rmap" && !(RMAPS.maps || []).some(m=> m.id === p.activeRmap)) throw 0;
     const top = String(p.activeModule || "all").split("::")[0];
     if(top !== "all" && !(DATA.modules || []).some(m=> m.key === top)) p.activeModule = firstModuleKey();
@@ -6950,7 +6953,7 @@ function normalizeCspaces(c){
   c.list.forEach(x=>{
     if(!x.id) x.id = "cs-" + Math.random().toString(36).slice(2,8);
     if(x.kb) x.type = "kanban";   // a page still open on an older version saves it back as "bugs"
-    x.type = ["kanban","scrum","discovery","content","module","research","competitor","social","pdt","marketing","campaign","watch","horizon","maverick","process","procdept"].includes(x.type) ? x.type : "bugs";
+    x.type = ["kanban","editing","scrum","discovery","content","module","research","competitor","social","pdt","marketing","campaign","watch","horizon","maverick","process","procdept"].includes(x.type) ? x.type : "bugs";
     if(x.type === "kanban") kbNormalize(x);   // kanban-space.js
     if(x.type === "campaign" && window.CX) CX.normalize(x);   // campaign-space.js
     if(x.type === "watch"){ delete x.parent; if(window.WX) WX.normalize(x); }
@@ -7069,6 +7072,7 @@ function convertModuleToIdeas(mod, disc){
   return leaves.length;
 }
 let discView = "ideas";   // sub-view inside a discovery space: ideas | roadmap | timeline
+const SOC_FOLD = {};          // social spaces whose section list is folded in the sidebar (this visit)
 let socialView = "summary";    // Social Media space: targets | summary | ideation | process | schedule | rivals (social-space.js)
 let campView = "details";      // Campaign space: details | board | roles | reminders | calendar (campaign-space.js)
 let horizonView = "topics";    // Widen our Horizon space: topics | fill | check | learn (horizon-space.js)
@@ -7085,6 +7089,7 @@ function mktOpen(cs){ const v = MKT_OPEN[cs.id]; return v && typeof v==="object"
 // "＋ Add space" inside a Marketing space: the marketing templates
 function openMarketingTemplates(parent){
   const T = [
+    { id:"editing",    emo:"✂️", name:"Editing board",       meta:"One calendar · every channel",  desc:"Every video waiting for the editor, from all the Social Media spaces, on its edit date. Open one, edit it, press “Video is edited”." },
     { id:"kanban",     emo:"📋", name:"Kanban board",        meta:"To do · In progress · Done",    desc:"A simple board for any work — write cards and drag them from To do to Done. Rename the columns or add your own." },
     { id:"campaign",   emo:"📣", name:"Create campaign",     meta:"Details · Contents · Calendar", desc:"One sale, one place. Fill in the offer once, list everything that goes out, then arrange it day by day." },
     { id:"social",     emo:"🎯", name:"Social media",        meta:"Ideation · Process · Schedule", desc:"Every post has a reason before it is made and a verdict after it ships — research, hook, CTA, then a board and a calendar." },
@@ -7109,6 +7114,16 @@ function openMarketingTemplates(parent){
     c.onclick = ()=>{
       if(!t.id) return;
       close();
+      if(t.id==="editing"){
+        openDialog("Name the editing board", {}, v=>{
+          const cs = { id:"cs-"+Date.now().toString(36), name:v.title, type:"editing", parent:parent.id, access:"open", members:{} };
+          CSPACES.list.push(cs);
+          view = "editing"; activeCspace = cs.id;
+          renderAll(); pushAll();
+          toast("\u201C"+v.title+"\u201D created under "+parent.name);
+        }, {hideExtras:true, titleLabel:"Board name (e.g. Aditya Editing Board)"});
+        return;
+      }
       if(t.id==="campaign"){
         openDialog("Name your campaign", {}, v=>{
           const cs = { id:"cs-"+Date.now().toString(36), name:v.title, type:"campaign", parent:parent.id, access:"open", members:{},
@@ -8068,6 +8083,7 @@ function loadTeamData(t){
   RMAPS = normalizeRmaps(t.rmaps);
   CSPACES = normalizeCspaces(t.cspaces);
   seedMarketingParent();
+  seedEditingBoard();
   SOCIAL_TARGETS = (t.socialTargets && typeof t.socialTargets==="object") ? t.socialTargets : {};
   BUILTIN_SPACE_MEMBERS = t.spaceMembers || { dev:{}, bugs:{} };
   BUILTIN_SPACE_MEMBERS.dev = BUILTIN_SPACE_MEMBERS.dev || {};
@@ -8104,6 +8120,14 @@ function loadTeamData(t){
 }
 // Dubuddy: "Dubuddy Marketing" is the parent space and Social Media sits inside it.
 // Done once (CSPACES.mktSeeded) — if someone deletes the Marketing space later, it stays deleted.
+/* Dubuddy: "Aditya Editing Board" inside the Marketing space (once — deleting it later sticks) */
+function seedEditingBoard(){
+  if(TEAM !== "dubuddy" || CSPACES.editSeeded) return;
+  const L = CSPACES.list, mkt = L.find(x=>x.type==="marketing");
+  if(!mkt) return;
+  if(!L.some(x=>x.type==="editing")) L.push({ id:"cs-edit-dubuddy", name:"Aditya Editing Board", type:"editing", parent:mkt.id, access:"open", members:{} });
+  CSPACES.editSeeded = true;
+}
 function seedMarketingParent(){
   if(TEAM !== "dubuddy" || CSPACES.mktSeeded) return;
   const L = CSPACES.list;
@@ -9106,6 +9130,7 @@ function csIsActive(cs){
   if(view==="disc" && cs.type!=="procdept" && (CSPACES.list||[]).some(x=> x.type==="procdept" && x.parent===cs.id && x.id===activeCspace)) return true;
   if(cs.type==="marketing") return (CSPACES.list||[]).some(x=>x.parent===cs.id && csIsActive(x));
   if(cs.type==="kanban") return view==="kanban" && activeCspace===cs.id;
+  if(cs.type==="editing") return view==="editing" && activeCspace===cs.id;
   if(cs.type==="campaign") return view==="campaign" && activeCspace===cs.id;
   if(cs.type==="watch") return view==="watch" && activeCspace===cs.id;
   if(cs.type==="horizon") return view==="horizon" && activeCspace===cs.id;
@@ -9125,13 +9150,17 @@ function navToSpace(cs){
     renderAll(); return;
   }
   if(cs.type==="kanban"){ view = "kanban"; activeCspace = cs.id; renderAll(); return; }
+  if(cs.type==="editing"){ view = "editing"; activeCspace = cs.id; renderAll(); return; }
   if(cs.type==="campaign"){ view = "campaign"; activeCspace = cs.id; campView = "details"; renderAll(); return; }
   if(cs.type==="watch"){ view = "watch"; activeCspace = cs.id; watchView = "companies"; renderAll(); return; }
   if(cs.type==="horizon"){ view = "horizon"; activeCspace = cs.id; horizonView = "topics"; renderAll(); return; }
   if(cs.type==="maverick"){ view = "maverick"; activeCspace = cs.id; maverickView = "all"; renderAll(); return; }
   if(cs.type==="bugs"){ view = "cbugs"; activeCspace = cs.id; }
   else if(cs.type==="discovery" || cs.type==="process" || cs.type==="procdept"){ view = "disc"; activeCspace = cs.id; discView = "ideas"; }
-  else if(cs.type==="social"){ view = "social"; activeCspace = cs.id; socialView = "summary"; }
+  else if(cs.type==="social"){
+    // clicking the channel that's already open folds / unfolds its list of sections, like a drop-down
+    if(view==="social" && activeCspace===cs.id){ SOC_FOLD[cs.id] = !SOC_FOLD[cs.id]; renderAll(); return; }
+    view = "social"; activeCspace = cs.id; socialView = socFirstTab(cs); SOC_FOLD[cs.id] = false; }
   else if(cs.type==="pdt"){ view = "pdt"; activeCspace = cs.id; pdtView = "ideation"; pdtBoardId = { dev:null, qa:null, bugs:null }; }
   else if(cs.type==="content"){ view = "content"; activeSection = cs.sectionKey; }
   else if(cs.type==="module"){ view = "roadmap"; navTo(cs.moduleKey); return; }
@@ -9139,7 +9168,7 @@ function navToSpace(cs){
   else { view = "dev"; devSpace = cs.devId || null; devSprint = null; }
   renderAll();
 }
-function csTypeLabel(t){ return t==="kanban"?"Kanban board":t==="scrum"?"Scrum":t==="discovery"?"Product":t==="content"?"Content":t==="module"?"Module":t==="research"?"Research":t==="competitor"?"Competitor":t==="social"?"Social":t==="pdt"?"Product All in One":t==="watch"?"Keep an Eye":t==="horizon"?"Widen our Horizon":t==="maverick"?"Maverick Admin":"Bugs"; }
+function csTypeLabel(t){ return t==="kanban"?"Kanban board":t==="editing"?"Editing board":t==="scrum"?"Scrum":t==="discovery"?"Product":t==="content"?"Content":t==="module"?"Module":t==="research"?"Research":t==="competitor"?"Competitor":t==="social"?"Social":t==="pdt"?"Product All in One":t==="watch"?"Keep an Eye":t==="horizon"?"Widen our Horizon":t==="maverick"?"Maverick Admin":"Bugs"; }
 function closeAllList(){ const e=document.getElementById("alllist-back"); if(e) e.remove(); }
 function openAllList(kind){
   closeAllList();
@@ -9238,7 +9267,7 @@ function workTabs(){
   if(view==="pdt") return (pdtView==="ideation"||pdtView==="ideation-roadmap")
       ? [{key:"ideation",label:"All ideas"},{key:"ideation-roadmap",label:"Roadmap"}]
       : [{key:pdtView,label:pdtSectionLabel(pdtView)}];
-  if(view==="social") return SX.tabs.map(([key,label])=>({key, label}));
+  if(view==="social") return SX.tabs.filter(([key])=> !tabDropped(currentSocial(), key)).map(([key,label])=>({key, label}));
   if(view==="dev"){   // the flow: ⚡ Epics → Backlog → Board (the sprint)
     const spc = currentSpace(), cards = DEV.cards||[];
     const ne = cards.filter(c=>devIsEpic(c) && c.space===spc).length, nb = cards.filter(c=>!c.sprint && c.space===spc && devWork(c)).length;
@@ -9248,7 +9277,7 @@ function workTabs(){
   if(view==="watch" && window.WX) return WX.tabs.map(([key,label])=>({key, label}));
   if(view==="horizon" && window.HX) return HX.tabs.map(([key,label])=>({key, label}));
   if(view==="maverick") return [];   /* maverick-space.js draws its own tabs, with counts */
-  if(view==="workshop" || view==="kanban") return [];   /* workshop.js, kanban-space.js: one board, no tabs */
+  if(view==="workshop" || view==="kanban" || view==="editing") return [];   /* workshop.js, kanban-space.js: one board, no tabs */
   if(view==="okr") return [{key:"work",label:"Objectives"},{key:"ideas",label:"💡 Ideas"}];
   const l = view==="rmap" ? ({lanes:"Lanes", gantt:"Gantt", swimlane:"Swimlanes", wbs:"Project Gantt"}[rmapViewOf(currentRmap())] || "Timeline")
     : (view==="bugs"||view==="cbugs") ? "Board" : view==="content" ? "Board"
@@ -9286,7 +9315,7 @@ function renderTabs(){
   if(_th) tabFix(_th);
   const actKey = workTabActiveKey();
   let _prevFlow = false;
-  ((view==="social" || view==="campaign" || view==="watch" || view==="horizon" || view==="maverick" || view==="workshop" || view==="kanban" || (_th && !tabAllowed(_th, "summary"))) ? [] : [{summary:true,label:"Summary"}])
+  ((view==="social" || view==="campaign" || view==="watch" || view==="horizon" || view==="maverick" || view==="workshop" || view==="kanban" || view==="editing" || (_th && !tabAllowed(_th, "summary"))) ? [] : [{summary:true,label:"Summary"}])
     .concat(workTabs().filter(t=> !_th || tabAllowed(_th, t.key))).forEach(t=>{
     if(t.flow && _prevFlow){ const ar=document.createElement("span"); ar.className="tab-flow"; ar.textContent="\u2192"; ar.setAttribute("aria-hidden","true"); strip.appendChild(ar); }   // Epics → Backlog → Board
     _prevFlow = !!t.flow;
@@ -9309,9 +9338,11 @@ function renderTabs(){
 }
 function renderHeader(){
   const _rm = view==="rmap" ? RMAPS.maps.find(m=>m.id===activeRmap) : null;
-  $("rm-title").textContent = view==="todo" ? (typeof todoTitle==="function" ? todoTitle() : "My To-do") : view==="admin" ? "Administration" : view==="okr" ? "Team OKRs" : view==="content" ? "Educational Content Roadmap" : view==="ideas" ? "Team Ideas" : view==="dev" ? "Development Board" : view==="bugs" ? "Bugs & Issues" : view==="cbugs" ? ((CSPACES.list.find(x=>x.id===activeCspace)||{}).name || "Bugs board") : view==="disc" ? (((currentDisc()||{}).name) || "Product roadmap") : view==="social" ? (((currentSocial()||{}).name) || "Social Media") : view==="kanban" ? ((currentKanban()||{}).name || "Kanban board") : view==="campaign" ? (((currentCampaign()||{}).name) || "Campaign") : view==="watch" ? (((currentWatch()||{}).name) || "Keep an Eye") : view==="maverick" ? (((currentMaverick()||{}).name) || "Maverick Admin") : view==="workshop" ? ((window.WK && WK.title()) || "Workshop") : view==="horizon" ? (((currentHorizon()||{}).name) || "Widen our Horizon") : view==="pdt" ? (((currentPdt()||{}).name) || "Product All in One") : view==="rmap" ? ((_rm && _rm.name) || "Roadmap") : (DATA.title || "Product Roadmap");
+  $("rm-title").textContent = view==="todo" ? (typeof todoTitle==="function" ? todoTitle() : "My To-do") : view==="admin" ? "Administration" : view==="okr" ? "Team OKRs" : view==="content" ? "Educational Content Roadmap" : view==="ideas" ? "Team Ideas" : view==="dev" ? "Development Board" : view==="bugs" ? "Bugs & Issues" : view==="cbugs" ? ((CSPACES.list.find(x=>x.id===activeCspace)||{}).name || "Bugs board") : view==="disc" ? (((currentDisc()||{}).name) || "Product roadmap") : view==="social" ? (((currentSocial()||{}).name) || "Social Media") : view==="kanban" ? ((currentKanban()||{}).name || "Kanban board") : view==="editing" ? ((currentEditing()||{}).name || "Editing board") : view==="campaign" ? (((currentCampaign()||{}).name) || "Campaign") : view==="watch" ? (((currentWatch()||{}).name) || "Keep an Eye") : view==="maverick" ? (((currentMaverick()||{}).name) || "Maverick Admin") : view==="workshop" ? ((window.WK && WK.title()) || "Workshop") : view==="horizon" ? (((currentHorizon()||{}).name) || "Widen our Horizon") : view==="pdt" ? (((currentPdt()||{}).name) || "Product All in One") : view==="rmap" ? ((_rm && _rm.name) || "Roadmap") : (DATA.title || "Product Roadmap");
   $("rm-subtitle").textContent = (view==="todo" || view==="kanban")
     ? ""
+    : view==="editing"
+    ? "Every video waiting for the editor, from all the channels, on the day it has to be edited."
     : view==="okr"
     ? "Objectives for this cycle and the measurable key results that tell us if we're getting there."
     : view==="content"
@@ -9446,7 +9477,7 @@ function renderHeader(){
       mkStat(T.filter(t=>t.source==="student").length,"From students"),
     );
     updated = BUGS.updated || "\u2014";
-  } else if(view==="kanban"){   /* no Summary tab; keeps the roadmap's numbers off it */
+  } else if(view==="kanban" || view==="editing"){   /* no Summary tab; keeps the roadmap's numbers off it */
     updated = "\u2014";
   } else if(view==="ideas"){
     const items = TIDEAS.items;
@@ -14174,7 +14205,18 @@ function spaceTabsFor(cs){
    MK YAPS has no 🎯 Individual OKRs and no 👀 Keep an Eye on 2nd Love */
 function tabDropped(cs, key){
   const TABS_DROPPED = [ { type:"social", name:/^\s*mk\s*yaps\s*$/i, tabs:["okrs","rivals"] } ];
+  // 📊 Analysis reads DU Buddy's own YouTube / Instagram, so only the main Social Media space has it, not the other channels
+  if(cs && cs.type==="social" && key==="summary" && !socIsMain(cs)) return true;
   return !!cs && TABS_DROPPED.some(r=> cs.type===r.type && r.name.test(cs.name||"") && r.tabs.includes(key)); }
+/* the team's main Social Media space (DU Buddy's own channels): the first one made — ids are "cs-" + time made */
+function socIsMain(cs){
+  const L = (CSPACES.list||[]).filter(x=>x.type==="social");
+  if(!L.length) return true;
+  const first = L.slice().sort((a,b)=> String(a.id).localeCompare(String(b.id)))[0];
+  return first.id === cs.id;
+}
+/* the tab a social space opens on: Analysis where it has one, else its first tab */
+function socFirstTab(cs){ const t = (window.SX ? SX.tabs : []).find(([k])=> tabAllowed(cs, k)); return t ? t[0] : "summary"; }
 function tabAllowed(cs, key){
   if(tabDropped(cs, key)) return false;
   { const u = currentUser(); if(cs && u && !mktFullAccess(u, cs)){ const sp = secPermOf(cs, key, u.email); if(sp) return !!sp.v; } }   // 🛡 Space Permissions → sections
@@ -19635,11 +19677,33 @@ function renderContentMaverick(){
     setTab: t=>{ maverickView = t; },
   }));
 }
+/* ---------- ✂️ Editing board (editing-space.js): every social card with an editor + edit date ---------- */
+function currentEditing(){ return (CSPACES.list||[]).find(x=>x.id===activeCspace && x.type==="editing") || null; }
+function renderContentEditing(){
+  const wrap = $("content"); wrap.innerHTML = "";
+  const cs = currentEditing();
+  if(!cs){ view = "roadmap"; renderAll(); return; }
+  const socials = ()=> (CSPACES.list||[]).filter(x=>x.type==="social" && canViewSpace(csRef(x)));
+  const cardsOf = x=> (x.sx && Array.isArray(x.sx.cards)) ? x.sx.cards : [];
+  EDX.render(cs, wrap, {
+    pieces: ()=> socials().flatMap(x=> cardsOf(x).filter(c=>!c.deletedAt && !c.binAt).map(c=>({ spaceId:x.id, spaceName:x.name, card:c }))),
+    people: ()=> USERS.filter(u=>isMember(u, TEAM)).map(u=>({ id:u.id, name:userDisplayName(u) })),
+    me: ()=>{ const u=currentUser(); return u ? { id:u.id, name:userDisplayName(u) } : null; },
+    // the editor marks their own videos; anyone who can edit that channel can too
+    canMark: p=>{ const u=currentUser(); if(!u) return false; if(p.card.editorId===u.id || iAmTeamAdmin()) return true;
+      const sp=(CSPACES.list||[]).find(x=>x.id===p.spaceId); return !!sp && canInSpace("editor", csRef(sp)); },
+    markEdited: (p, link)=>{ const c=p.card, u=currentUser();
+      c.editedAt = new Date().toISOString().slice(0,10); c.editedBy = u ? userDisplayName(u) : ""; if(link) c.editedLink = link;
+      pushAll(); },
+    openCard: p=>{ view = "social"; activeCspace = p.spaceId; socialView = "process"; renderAll();
+      setTimeout(()=>{ if(window.SX && SX.reopen) SX.reopen({ kind:"card", id:p.card.id }); }, 120); },
+  });
+}
 function renderContentSocial(){
   const wrap = $("content"); wrap.innerHTML = "";
   const cs = currentSocial();
   if(!cs){ view = "roadmap"; renderAll(); return; }
-  if(tabDropped(cs, socialView)) socialView = "summary";   /* a tab this space doesn't have (e.g. remembered from another space) */
+  if(tabDropped(cs, socialView)) socialView = socFirstTab(cs);   /* a tab this space doesn't have (e.g. remembered from another space) */
   if(campSyncCards()) saveQuiet();   // a campaign's YouTube / Instagram pieces are cards here too
   // drawn by social-space.js (the team's Social Media template); saves ride in cspaces
   SX.render(cs, wrap, {
@@ -21312,7 +21376,7 @@ function renderAll(){
           b.insertBefore(chev, b.firstChild);
           b.querySelector(".dot").outerHTML = '<span class="ws-kid-ico">📢</span>';
         } else if(_nested){
-          b.querySelector(".dot").outerHTML = '<span class="ws-kid-ico">'+(cs.type==="social" ? "\uD83C\uDFAF" : cs.type==="kanban" ? "📋" : cs.type==="campaign" ? "\uD83D\uDCE3" : cs.type==="watch" ? "\uD83D\uDC40" : cs.type==="horizon" ? "\uD83D\uDD2D" : cs.type==="procdept" ? "⚙️" : "\u2022")+'</span>';
+          b.querySelector(".dot").outerHTML = '<span class="ws-kid-ico">'+(cs.type==="social" ? "\uD83C\uDFAF" : cs.type==="kanban" ? "📋" : cs.type==="editing" ? "✂️" : cs.type==="campaign" ? "\uD83D\uDCE3" : cs.type==="watch" ? "\uD83D\uDC40" : cs.type==="horizon" ? "\uD83D\uDD2D" : cs.type==="procdept" ? "⚙️" : "\u2022")+'</span>';
         }
         /* a department's "Process improvements" space isn't drawn in the sidebar: it opens from this space's ⋯ menu */
         const _pkids = procKidsOf(cs);
@@ -21513,7 +21577,7 @@ function renderAll(){
           const _dk = document.createElement("div"); _dk.className = "ws-kids dv-sidetree";
           _host.appendChild(_dk); devSideTree(_dk, cs);
         }
-        if(cs.type==="social" && view==="social" && activeCspace===cs.id){
+        if(cs.type==="social" && view==="social" && activeCspace===cs.id && !SOC_FOLD[cs.id]){
           [["summary","📊 Analysis"],["tasks","✅ Tasks"],["okrs","🎯 Individual OKRs"],["ideation","💡 Ideation"],["process","🎬 Content Process"],["schedule","🗓 Schedule"],["rivals","👀 Keep an Eye on 2nd Love"]].filter(([k])=> tabAllowed(cs, k)).forEach(([k,lbl])=>{
             const sub=document.createElement("button");
             const on = socialView===k;
@@ -21576,6 +21640,12 @@ function renderAll(){
     $("mods").innerHTML = "";
     if(!spaceViewAllowed()) { activeCspace = null; view = "roadmap"; defaultView(); if(view==="social"){ view = "okr"; } renderAll(); return; }
     renderContentSocial();
+  }
+  else if(view==="editing"){
+    $("side-title").style.display = "none";
+    $("mods").innerHTML = "";
+    if(!spaceViewAllowed() || !currentEditing() || !window.EDX) { activeCspace = null; view = "roadmap"; defaultView(); if(view==="editing"){ view = "okr"; } renderAll(); return; }
+    renderContentEditing();
   }
   else if(view==="kanban"){
     $("side-title").style.display = "none";

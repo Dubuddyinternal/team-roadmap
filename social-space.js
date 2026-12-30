@@ -3640,7 +3640,7 @@ function openCard(id,showGate,preset){
   const c=isNew ? blankCard(preset||undefined) : CARDS.find(x=>x.id===id);
   if(!c) return;
   // the form's fields as they were when opened, so "discard changes" really discards
-  const FORM=["idea","format","platform","platforms","vtype","scheduled","time","pre","metrics","shoot","ownerId","ownerIds","owner"];
+  const FORM=["idea","format","platform","platforms","vtype","scheduled","time","pre","metrics","shoot","ownerId","ownerIds","owner","editDate","editorId","editor","posterId","poster","editedAt"];
   const snap=()=>JSON.stringify(FORM.map(k=>c[k])), restore=t=>JSON.parse(t).forEach((v,i)=>{ c[FORM[i]]=v; });
   let opened=snap(), dirty=false, scrolledToReview=false;
   const refImgs=(c.pre && c.pre.refImgs || []).slice();   // 📎 pictures in "Comments & reference"
@@ -3911,13 +3911,20 @@ function openCard(id,showGate,preset){
           <p class="hint" style="margin:4px 0 0">Goes to the Recycle bin for ${BIN_DAYS} days — restore it from the board.</p>`:""}</div>`}
       <div class="sbox"><h5>Details</h5>
         <div class="fld"><label>Post on</label>${platPicker("c-platform",plats(c),F)}</div>
-        ${TEAM_.length?`<div class="fld"><label>Assigned to</label><div class="aspick">${TEAM_.map(p=>`<button type="button" class="aspp ${asg.includes(p.id)?"on":""}" data-asg="${esc(p.id)}" aria-pressed="${asg.includes(p.id)}" ${canEdit()?"":"disabled"}><span class="av">${esc((p.name||"?").trim().charAt(0).toUpperCase())}</span>${esc(p.name)}</button>`).join("")}</div>
-          <p class="hint" style="margin:4px 0 0">Tap to add or remove. Everyone new gets an email and a 🔔 when you save.</p></div>`:""}
         <div class="fld" ${vtypeOptions(plats(c),F).length<2?"hidden":""}><label for="c-vtype">${F.video?"Video type":"Format"}</label>
           ${vtypeSelect("c-vtype",c.vtype,plats(c),F)}</div>
-        <div class="grid2">
-          <div class="fld"><label for="c-sched">Goes live on</label><input id="c-sched" type="date" value="${c.scheduled||""}"></div>
-          <div class="fld"><label for="c-time">At</label><input id="c-time" type="time" value="${esc(c.time||slotPlan(c.platform).time)}"></div></div>
+        ${(()=>{ /* ✂️ who edits it and by when (it lands on the editing board), then 📤 when it goes live and who posts it */
+          const who=(id,sel)=>`<select id="${sel}" ${canEdit()?"":"disabled"}><option value="">— nobody yet —</option>${TEAM_.map(p=>`<option value="${esc(p.id)}" ${p.id===id?"selected":""}>${esc(p.name)}</option>`).join("")}</select>`;
+          return `<div class="fld"><label>✂️ Edited by</label><div class="grid2">
+              <div class="fld"><label for="c-editdate">Date</label><input id="c-editdate" type="date" value="${esc(c.editDate||"")}"></div>
+              <div class="fld"><label for="c-editor">Editor</label>${who(c.editorId||"","c-editor")}</div></div>
+              ${c.editedAt?`<p class="hint" style="margin:2px 0 0">✅ Marked edited ${esc(dmy(c.editedAt))}${c.editedBy?` by ${esc(c.editedBy)}`:""}${c.editedLink?` · <a href="${esc(c.editedLink)}" target="_blank" rel="noopener">edited video ↗</a>`:""}</p>`
+                :c.editorId&&c.editDate?`<p class="hint" style="margin:2px 0 0">On the editing board for ${esc(dmy(c.editDate))}.</p>`:""}</div>
+            <div class="fld"><label>📤 Goes live on</label><div class="grid2">
+              <div class="fld"><label for="c-sched">Date</label><input id="c-sched" type="date" value="${c.scheduled||""}"></div>
+              <div class="fld"><label for="c-time">At</label><input id="c-time" type="time" value="${esc(c.time||slotPlan(c.platform).time)}"></div></div>
+              <div class="fld"><label for="c-poster">Posted by</label>${who(c.posterId||(!c.editorId&&!c.posterId?(asg[0]||""):""),"c-poster")}</div></div>
+            <p class="hint" style="margin:0 0 8px">The editor and the person posting each get an email and a 🔔 when you save.</p>`; })()}
         <div class="kvs">${kv("Type",esc(F.icon+" "+F.name))}
           ${F.video&&!live&&slot&&!shot?kv("Shoot by",`<b style="color:${due<today()?"var(--crit)":"inherit"}">${esc(dow(due).slice(0,3))} ${esc(dmy(due))}</b>`):""}
           ${srcIdea?kv("From idea",`<button type="button" class="linkbtn" data-openidea>${esc(String(srcIdea.idea||"the idea").slice(0,40))} ↗</button>`):""}
@@ -3947,6 +3954,15 @@ function openCard(id,showGate,preset){
       c.vtype=readReg("vtype","c-vtype",c.vtype)||"short";
       if(both(c) && c.vtype==="reel") c.vtype="short";   // one vertical video for both
       c.scheduled=$("#c-sched").value||null; c.time=$("#c-time").value||null;
+      { const ed=$("#c-editor"), po=$("#c-poster"), edd=$("#c-editdate");
+        const nm=id=>(TEAM_.find(p=>p.id===id)||{}).name||"";
+        const before=[c.editorId||"", c.editDate||""].join("|");
+        if(ed){ c.editorId=ed.value; c.editor=nm(ed.value); }
+        if(po){ c.posterId=po.value; c.poster=nm(po.value); }
+        if(edd) c.editDate=edd.value||"";
+        if(c.editedAt && [c.editorId||"", c.editDate||""].join("|")!==before){ delete c.editedAt; delete c.editedBy; }   // a new edit date / editor puts it back on the board
+        // the card's people are now the editor and the person posting it
+        if(ed||po){ asg.length=0; [c.editorId,c.posterId].forEach(id=>{ if(id && !asg.includes(id)) asg.push(id); }); } }
       if(TEAM_.length){ c.ownerIds=asg.slice(); c.ownerId=asg[0]||""; c.owner=asg.map(id=>(TEAM_.find(p=>p.id===id)||{}).name).filter(Boolean).join(", "); }
       c.pre.title=$("#r-title").value.trim();   // research fields are off the card for now: what's stored stays
       c.pre.desc=$("#r-desc").value.trim(); c.pre.hashtags=$("#r-hashtags").value.trim();
