@@ -5501,7 +5501,7 @@ As a teacher, I want to bulk-upload questions | supports CSV + XLSX | Panel team
     <div class="field" id="f-level-wrap"><label for="f-level">Level</label><select id="f-level"></select></div>
     <div class="field" id="f-unit-wrap"><label for="f-unitsel" id="f-unit-lbl">Unit</label><select id="f-unitsel"></select></div>
     <div class="field" id="f-alignsto-wrap"><label for="f-alignsto">Aligns to (rolls up to)</label><select id="f-alignsto"></select></div>
-    <div class="field" id="f-note-wrap"><label for="f-note">Note (optional)</label><textarea id="f-note" placeholder="One-line detail, dependency, deadline…"></textarea></div>
+    <div class="field" id="f-note-wrap"><label for="f-note">Note (optional)</label><textarea id="f-note" data-rt-bar placeholder="One-line detail, dependency, deadline…"></textarea></div>
     <div class="field-row" id="f-dates-wrap">
       <div class="field"><label for="f-start">Start (optional)</label><input id="f-start" placeholder="e.g. 4th July"></div>
       <div class="field"><label for="f-deadline">Deadline (optional)</label><input id="f-deadline" placeholder="e.g. 12th July"></div>
@@ -17401,7 +17401,7 @@ function rmlModal(title, fields, onSave, o){
     const lb = document.createElement("label"); lb.textContent = f.label;
     let el;
     if(f.type==="select"){ el = document.createElement("select"); f.opts.forEach(([val,txt])=>{ const op=document.createElement("option"); op.value=val; op.textContent=txt; el.appendChild(op); }); el.value = f.value; }
-    else if(f.type==="area"){ el = document.createElement("textarea"); el.rows = f.rows || 2; el.value = f.value; if(f.ph) el.placeholder = f.ph; if(f.readOnly) el.readOnly = true; if(f.plain) el.setAttribute("data-plain",""); }
+    else if(f.type==="area"){ el = document.createElement("textarea"); el.rows = f.rows || 2; el.value = f.value; if(f.bar) el.setAttribute("data-rt-bar","");   /* a note: bold, cross-out, lists… always in sight (richtext.js) */ if(f.ph) el.placeholder = f.ph; if(f.readOnly) el.readOnly = true; if(f.plain) el.setAttribute("data-plain",""); }
     else if(f.type==="rich"){ el = richEditor(f.value); }
     else if(f.type==="file"){
       el = document.createElement("input"); el.type = "hidden"; el.value = "";

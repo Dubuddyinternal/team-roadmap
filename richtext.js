@@ -5,9 +5,11 @@
    a small editor on top: Bold, Italic, bullet and numbered lists, links.
    When the text is longer than the box, a "▾ Show all" button opens it up
    ("▴ Show less" folds it back).
+   Notes ([data-rt-bar]) keep the buttons in sight and can also cross things out:
+   the words that are selected, or else the whole line the cursor is on.
 
    HOW IT STAYS SAFE: the textarea is kept (hidden) and is still the source of
-   truth. The editor writes light markdown into it — **bold**, *italic*,
+   truth. The editor writes light markdown into it — **bold**, *italic*, ~~crossed out~~,
    "- " bullets, "1. " numbers, [text](link) — and fires the same input /
    change / keydown / blur events, so every screen keeps saving exactly as
    before. Code that sets textarea.value (dictation, vidIQ, Claude drafts)
@@ -31,7 +33,8 @@ function inline(s){
   return s
     .replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g, (m,t,u)=>{ const h=safeHref(u.replace(/&amp;/g,"&")); return h ? `<a href="${esc(h)}" target="_blank" rel="noopener">${t}</a>` : m; })
     .replace(/\*\*([^*\n](?:[^\n]*?[^*\n])?)\*\*/g, "<b>$1</b>")
-    .replace(/(^|[^*\w])\*([^*\s](?:[^*\n]*?[^*\s])?)\*(?![*\w])/g, "$1<i>$2</i>");
+    .replace(/(^|[^*\w])\*([^*\s](?:[^*\n]*?[^*\s])?)\*(?![*\w])/g, "$1<i>$2</i>")
+    .replace(/~~(?=[^\s~])([^\n]*?[^\s])~~/g, "<s>$1</s>");
 }
 /* markdown → html (for the editor and for showing text) */
 function mdToHtml(md){
@@ -85,7 +88,9 @@ function htmlToMd(root){
       const t = n.textContent.replace(/\n/g," ");
       cur += `[${t}](${n.getAttribute("href")})`; return;
     }
+    const cross = tag === "S" || tag === "STRIKE" || tag === "DEL" || /text-decoration[^;]*line-through/i.test(st);
     let open = "", shut = "";
+    if(cross){ open += "~~"; shut = "~~"; }
     if(bold){ open += "**"; shut = "**" + shut; }
     if(ital){ open += "*"; shut = "*" + shut; }
     if(open){
@@ -108,7 +113,8 @@ function plain(md){
   return String(md==null?"":md)
     .replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g, "$1 ($2)")
     .replace(/\*\*([^*\n]+?)\*\*/g, "$1")
-    .replace(/(^|[^*\w])\*([^*\s](?:[^*\n]*?[^*\s])?)\*(?![*\w])/g, "$1$2");
+    .replace(/(^|[^*\w])\*([^*\s](?:[^*\n]*?[^*\s])?)\*(?![*\w])/g, "$1$2")
+    .replace(/~~(?=[^\s~])([^\n]*?[^\s])~~/g, "$1");
 }
 
 /* ------------------------------------------------------------ styles (page + every shadow root) */
@@ -129,6 +135,7 @@ const CSS = `
 .rt-ed div{min-height:1em}
 .rt-ed ul,.rt-ed ol{margin:2px 0 2px 1.3em;padding:0}
 .rt-ed li{margin:1px 0}
+.rt-ed s,.rt-ed strike,.rt-view s{color:#857A71}
 .rt-ed a{color:#D4541E;text-decoration:underline}
 .rt-more{display:none;margin:4px 0 0 auto;border:1px solid #E2DDD3;background:#FFF;border-radius:999px;padding:2px 10px;
   font:600 11px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;color:#56514A;cursor:pointer}
@@ -186,6 +193,9 @@ function enhance(ta){
   const cmd = (c, v) => { try{ document.execCommand("styleWithCSS", false, false); }catch(_){ } document.execCommand(c, false, v); };
   const bB = B("<b>B</b>", "Bold (Ctrl+B)", ()=>cmd("bold"));
   const bI = B("<i>I</i>", "Italic (Ctrl+I)", ()=>cmd("italic"));
+  const notes = ta.hasAttribute("data-rt-bar");   // a note: buttons always there, and S to cross out
+  if(notes) wrap.classList.add("pinbar");
+  const bS = notes ? B("<s>S</s>", "Cross out the line you're on, or the words you select (Ctrl+Shift+X)", ()=>crossOut()) : null;
   const sep = () => { const s = document.createElement("span"); s.className = "sep"; bar.appendChild(s); };
   sep();
   const bU = B("• List", "Bullet list", ()=>cmd("insertUnorderedList"));
@@ -199,9 +209,38 @@ function enhance(ta){
   });
   B("Clear", "Remove formatting", ()=>{ cmd("removeFormat"); cmd("unlink"); });
   const selOf = () => (root.getSelection ? root.getSelection() : null) || document.getSelection();
+  // cross out what's selected; nothing selected: the whole line (or point) the cursor is on
+  const BLK = n => n.nodeType === 1 && /^(DIV|P|LI|UL|OL)$/.test(n.tagName);
+  // takes the line away only if everything in it is crossed out already; else crosses out the rest too
+  function crossed(){                              // is every word in the selection crossed out?
+    const r = selOf().getRangeAt(0), w = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT); let t;
+    while((t = w.nextNode())) if(t.nodeValue.trim() && r.intersectsNode(t) && !(t === r.endContainer && r.endOffset === 0) && !(t === r.startContainer && r.startOffset === t.nodeValue.length) && !t.parentElement.closest("s,strike,del")) return false;
+    return true;
+  }
+  function strike(){
+    const want = !crossed();
+    cmd("strikeThrough"); if(crossed() !== want) cmd("strikeThrough");   // partly crossed out: browsers go by the first word
+  }
+  function crossOut(){
+    ed.focus();
+    const sel = selOf(); if(!sel || !sel.rangeCount || !ed.contains(sel.anchorNode)) return;
+    if(!sel.isCollapsed){ strike(); return; }
+    let n = sel.anchorNode; const r = document.createRange();
+    if(n === ed){ n = ed.childNodes[Math.min(sel.anchorOffset, ed.childNodes.length - 1)]; if(!n) return; }
+    while(n.parentNode !== ed && !BLK(n)) n = n.parentNode;
+    if(BLK(n)) r.selectNodeContents(n);
+    else {                                         // the first line, typed before there is a block around it
+      let a = n, b = n;
+      while(a.previousSibling && !BLK(a.previousSibling) && a.previousSibling.nodeName !== "BR") a = a.previousSibling;
+      while(b.nextSibling && !BLK(b.nextSibling) && b.nextSibling.nodeName !== "BR") b = b.nextSibling;
+      r.setStartBefore(a); r.setEndAfter(b);
+    }
+    if(!r.toString().trim()) return;
+    sel.removeAllRanges(); sel.addRange(r); strike(); sel.collapseToEnd();
+  }
   function state(){
     const q = c => { try{ return document.queryCommandState(c); }catch(_){ return false; } };
-    bB.classList.toggle("on", q("bold")); bI.classList.toggle("on", q("italic"));
+    bB.classList.toggle("on", q("bold")); bI.classList.toggle("on", q("italic")); if(bS) bS.classList.toggle("on", q("strikeThrough"));
     bU.classList.toggle("on", q("insertUnorderedList")); bO.classList.toggle("on", q("insertOrderedList"));
   }
 
@@ -246,6 +285,7 @@ function enhance(ta){
   ed.addEventListener("keydown", e=>{
     const k = e.key.toLowerCase();
     if((e.ctrlKey || e.metaKey) && !e.altKey && (k === "b" || k === "i")){ e.preventDefault(); e.stopPropagation(); cmd(k === "b" ? "bold" : "italic"); sync(true); state(); return; }
+    if(bS && (e.ctrlKey || e.metaKey) && e.shiftKey && k === "x"){ e.preventDefault(); e.stopPropagation(); crossOut(); sync(true); state(); return; }
     // hand the key to the textarea, so its own shortcuts (Enter to post, Esc to cancel…) still work
     e.stopPropagation();
     const f = new KeyboardEvent("keydown", { key:e.key, code:e.code, ctrlKey:e.ctrlKey, metaKey:e.metaKey, shiftKey:e.shiftKey, altKey:e.altKey,
