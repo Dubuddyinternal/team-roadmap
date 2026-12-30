@@ -2,8 +2,9 @@
    MY TO-DO / OUR TO-DO — a planner, one per person per team (everyone in
    the team has one), that a person can share with chosen teammates (👥 Our To-do, further down:
    a co-founder and I can each open and change the other's plan, one shared ideas
-   warehouse). Opens on 📋 Board — To do · In progress · Done for the Quarter /
-   Month / Week / Day, each card tagged with its group (see todoBoard); ▤ Timeline
+   warehouse). Opens on ✓ Checklist — boxes with round ticks for the Quarter /
+   Month / Week / Day (todo-checklist.js); 📋 Board shows the same tasks as To do ·
+   In progress · Done, each card tagged with its group (see todoBoard); ▤ Timeline
    is the older chart below. 📝 List, its own tab, is one plain numbered page to
    write on, tied to nothing else (see todoPlainList). Plan top-down:
 
@@ -196,7 +197,7 @@ async function todoLoad() {
 var _todoInboxBusy = false;
 function todoInboxHold() {   // not while I'm typing, dragging or have a dialog open
   var a = document.activeElement;
-  return todoSaving() || !!(a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable)) || !!document.querySelector(".overlay.show, .td-kcard.drag");
+  return todoSaving() || !!(a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable)) || !!document.querySelector(".overlay.show, .td-kcard.drag, .tdk-item.drag");
 }
 async function todoInboxTake() {
   if (_todoInboxBusy || !SUPA || !TODO.loaded || TODO.loading || TODO.local || TODO.team !== TEAM || document.hidden || todoInboxHold()) return;
@@ -759,8 +760,8 @@ function todoEditTask(t, S) {
   var fields = [];
   if (!t.ref) fields.push({ k: "title", label: "Task", type: "text", value: t.title || "" });
   fields.push(
-    { k: "group", label: todoMode === "board" ? "Tag" : "Group", type: "select", value: t.group, opts: TODO.planner.groups.map(function (g) { return [g.id, g.name]; }), show: function () { return !t.parent; } },
-    { k: "lvl", label: "Board", type: "select", value: lvl0, opts: TODO_LEVELS, show: function () { return !t.parent; } },
+    { k: "group", label: todoLists() ? "Tag" : "Group", type: "select", value: t.group, opts: TODO.planner.groups.map(function (g) { return [g.id, g.name]; }), show: function () { return !t.parent; } },
+    { k: "lvl", label: "List", type: "select", value: lvl0, opts: TODO_LEVELS, show: function () { return !t.parent; } },
     { k: "start", label: "Starts", type: "date", value: t.start, half: true },
     { k: "end", label: todoIsLog(t.group) ? "Finished on" : "Done by", type: "date", value: t.end, half: true },
     { k: "type", label: "Type — what it needs from you", type: "select", value: t.type || "", opts: [["", "— no type —"]].concat(TODO_TYPES.map(function (y) { return [y.k, y.i + " " + y.l + " — " + y.need]; })) },
@@ -782,7 +783,7 @@ function todoEditTask(t, S) {
     if (v.end < v.start) { toast("“Done by” is before the start"); return false; }
     var wasDone = !!t.done;
     if (!t.parent && v.group) { t.group = v.group; todoKids(t).forEach(function (k) { k.group = t.group; }); }
-    if (!t.parent && (todoMode === "board" || v.lvl !== lvl0)) t.lvl = v.lvl;   // new dates don't move a card to another board; Board does
+    if (!t.parent && (todoLists() || v.lvl !== lvl0)) t.lvl = v.lvl;   // new dates don't move a card to another board; Board does
     t.start = v.start; t.end = v.end;
     if (v.type) t.type = v.type; else delete t.type;
     if (v.done === "progress") t.prog = true; else delete t.prog;
@@ -1131,11 +1132,13 @@ function todoQuickInput(gid, add, ph) {
    (CEO, Product, Learning…); click the tag to change it, filter by it above.
    Drag a card to another column (or use its ⋯) to move it; In progress is
    t.prog, Done is t.done. The old Gantt is one click away (▤ Timeline). */
-var todoMode = (function () { try { return localStorage.getItem("cf-todo-mode") === "timeline" ? "timeline" : "board"; } catch (_) { return "board"; } })();   // board | timeline
+// check | board | timeline. Kept under its own key: whoever had Board (the start until the checklist came) starts on the checklist, Timeline stays
+var todoMode = (function () { try { var m = localStorage.getItem("cf-todo-view"); if (["check", "board", "timeline"].indexOf(m) >= 0) return m; return localStorage.getItem("cf-todo-mode") === "timeline" ? "timeline" : "check"; } catch (_) { return "check"; } })();
+function todoLists() { return todoMode !== "timeline"; }   // Checklist and Board: four separate lists (Quarter, Month, Week, Day) and tags; the chart has groups
 var todoTagFilter = "";        // "" = every tag, else a group id
 var todoColAdd = null;         // which column's "＋ Add…" box is open
 var TODO_COLS = [["todo", "To do"], ["progress", "In progress"], ["done", "Done"]];
-function todoSetMode(m) { todoMode = m; try { localStorage.setItem("cf-todo-mode", m); } catch (_) { } renderAll(); }
+function todoSetMode(m) { todoMode = m; try { localStorage.setItem("cf-todo-view", m); } catch (_) { } renderAll(); }
 function todoCol(t, S) {
   var i = todoInfo(t, S);
   if (i.done) return "done";
@@ -1162,7 +1165,7 @@ function todoTaskLvl(t) {
   return days <= 1 ? "day" : days <= 7 ? "week" : days <= 31 ? "month" : "quarter";
 }
 // something picked while a board is open goes on that board, whatever its dates
-function todoOnBoard(t) { if (todoMode === "board") t.lvl = todoLevel; return t; }
+function todoOnBoard(t) { if (todoLists()) t.lvl = todoLevel; return t; }
 // the tasks a window's board shows: that board's own top-level ones that run in it, and open ones left over from before
 function todoBoardTasks(S, W) {
   var today = todoToday(), ids = {};
@@ -1195,6 +1198,23 @@ function todoTagChip(t) {
   };
   return b;
 }
+// the ⋯ on a task: move it, add a subtask, delete it
+function todoCardMenu(t, S, col) {
+  var i = todoInfo(t, S);
+  openChoice("Move “" + i.title.slice(0, 50) + "” to…", TODO_COLS.filter(function (x) { return x[0] !== col; }).map(function (x) { return { label: x[1], value: x[0] }; })
+    .concat([{ label: "＋ Add a subtask", value: "sub" }]).concat(i.open ? [{ label: "Open on its board ↗", value: "open" }] : [])
+    .concat([{ label: t.ref ? "🗑 Remove from my plan" : "🗑 Delete", value: "del" }]),
+    function (v) {
+      if (v === "sub") todoOpenSub(t); else if (v === "open") i.open();
+      else if (v === "del") {
+        var nk = todoKids(t).length;
+        if (!confirm((t.ref ? "Take “" + i.title + "” off your plan? The card on its board stays." : "Delete “" + i.title + "”?") + (nk ? " Its " + nk + " subtask(s) go too." : ""))) return;
+        TODO.planner.tasks = TODO.planner.tasks.filter(function (x) { return x !== t && x.parent !== t.id; });
+        todoSave(); toast(t.ref ? "Removed from your plan" : "Deleted");
+      }
+      else todoMoveTo(t, v, S);
+    });
+}
 function todoCard(t, S, col) {
   var i = todoInfo(t, S), today = todoToday(), end = todoEnd(t, i.done);
   var c = todoEl("div", "td-kcard" + (col === "done" ? " done" : ""));
@@ -1205,22 +1225,7 @@ function todoCard(t, S, col) {
   var top = todoEl("div", "td-kc-top");
   top.appendChild(todoEl("div", "td-kc-t", i.title));
   var mv = todoEl("button", "td-kc-mv", "⋯"); mv.title = "Move, add a subtask or delete";
-  mv.onclick = function (ev) {
-    ev.stopPropagation();
-    openChoice("Move “" + i.title.slice(0, 50) + "” to…", TODO_COLS.filter(function (x) { return x[0] !== col; }).map(function (x) { return { label: x[1], value: x[0] }; })
-      .concat([{ label: "＋ Add a subtask", value: "sub" }]).concat(i.open ? [{ label: "Open on its board ↗", value: "open" }] : [])
-      .concat([{ label: t.ref ? "🗑 Remove from my plan" : "🗑 Delete", value: "del" }]),
-      function (v) {
-        if (v === "sub") todoOpenSub(t); else if (v === "open") i.open();
-        else if (v === "del") {
-          var nk = todoKids(t).length;
-          if (!confirm((t.ref ? "Take “" + i.title + "” off your plan? The card on its board stays." : "Delete “" + i.title + "”?") + (nk ? " Its " + nk + " subtask(s) go too." : ""))) return;
-          TODO.planner.tasks = TODO.planner.tasks.filter(function (x) { return x !== t && x.parent !== t.id; });
-          todoSave(); toast(t.ref ? "Removed from your plan" : "Deleted");
-        }
-        else todoMoveTo(t, v, S);
-      });
-  };
+  mv.onclick = function (ev) { ev.stopPropagation(); todoCardMenu(t, S, col); };
   top.appendChild(mv);
   c.appendChild(top);
   var meta = [];
@@ -1239,19 +1244,24 @@ function todoCard(t, S, col) {
   c.appendChild(bot);
   return c;
 }
-function todoBoard(S) {
-  var W = todoWindow(), box = todoEl("div", "td-board-wrap");
-  // tag filter
-  var bar = todoEl("div", "td-board-bar");
+function todoTagFilterEl() {
   var sel = todoEl("select", "td-board-tag");
   var o0 = todoEl("option", "", "All tags"); o0.value = ""; sel.appendChild(o0);
   TODO.planner.groups.forEach(function (g) { var o = todoEl("option", "", g.name); o.value = g.id; if (g.id === todoTagFilter) o.selected = true; sel.appendChild(o); });
   if (todoTagFilter && !todoGroup(todoTagFilter)) todoTagFilter = "";
   sel.onchange = function () { todoTagFilter = sel.value; renderAll(); };
-  bar.appendChild(sel);
+  return sel;
+}
+function todoTagEditBtn() {
   var mt = todoEl("button", "tool sm", "✎ Tags"); mt.title = "Rename, reorder or delete a tag";
   mt.onclick = function () { openChoice("Edit which tag?", TODO.planner.groups.map(function (g) { return { label: g.name, value: g.id }; }).concat([{ label: "＋ New tag…", value: "+" }]), function (v) { todoEditGroup(v === "+" ? null : todoGroup(v)); }); };
-  bar.appendChild(mt);
+  return mt;
+}
+function todoBoard(S) {
+  var W = todoWindow(), box = todoEl("div", "td-board-wrap");
+  // tag filter
+  var bar = todoEl("div", "td-board-bar");
+  bar.append(todoTagFilterEl(), todoTagEditBtn());
   box.appendChild(bar);
   var list = todoBoardTasks(S, W), by = { todo: [], progress: [], done: [] };
   list.forEach(function (t) { by[todoCol(t, S)].push(t); });
@@ -2686,7 +2696,7 @@ function todoPlanBar(wrap) {
   });
   ctl.appendChild(seg);
   var ms = todoEl("span", "rmg-seg td-mode");
-  [["board", "📋 Board", "To do · In progress · Done — each task tagged with its group"], ["timeline", "▤ Timeline", "The chart, one row per group"]].forEach(function (M) {
+  [["check", "✓ Checklist", "Tick things off — a box for each day, week or month"], ["board", "📋 Board", "To do · In progress · Done — each task tagged with its group"], ["timeline", "▤ Timeline", "The chart, one row per group"]].forEach(function (M) {
     var b = todoEl("button", todoMode === M[0] ? "on" : "", M[1]); b.title = M[2];
     b.onclick = function () { if (todoMode !== M[0]) todoSetMode(M[0]); };
     ms.appendChild(b);
@@ -2710,7 +2720,7 @@ function todoPlanBar(wrap) {
       { label: "‹ Previous", value: "prev" }, { label: "Today", value: "today" }, { label: "Next ›", value: "next" }, { label: "🌙 Tomorrow", value: "tmr" },
       { label: "📥 Assigned to " + who + (nAsg ? " (" + nAsg + ")" : ""), value: "asg" },
       { label: "🗺 From roadmaps", value: "maps" }, { label: "＋ From boards", value: "boards" },
-      { label: todoMode === "board" ? "＋ Tag" : "＋ Group", value: "tag" }
+      { label: todoLists() ? "＋ Tag" : "＋ Group", value: "tag" }
     ], function (v) { if (acts[v]) acts[v](); });
   };
   row.appendChild(more);
@@ -2720,10 +2730,10 @@ function todoPlanBar(wrap) {
 // the chart (or the day's list and timeline) for whatever plan TODO holds right now
 function todoPlanBody(wrap) {
   var S = todoSources();
-  if (todoMode === "board") {   // 📋 To do · In progress · Done, at every level
+  if (todoLists()) {   // ✓ Checklist or 📋 Board, at every level
     var dd0 = todoWindow().from;
     if (todoLevel === "day") wrap.appendChild(todoClock("wake", dd0));
-    wrap.appendChild(todoBoard(S));
+    wrap.appendChild(todoMode === "check" ? todoChecklist(S) : todoBoard(S));
     if (todoLevel === "day") wrap.appendChild(todoClock("sleep", dd0));
     return;
   }
