@@ -130,7 +130,11 @@ function boxEl(b, S) {
   el.addEventListener("drop", function (ev) { ev.preventDefault(); el.classList.remove("over"); var t = todoGroupTask(ev.dataTransfer.getData("text/plain")); if (t && b.items.indexOf(t) < 0) drop(t, b); });
   return el;
 }
-function addTo(key) { adding = key; lateOnly = false; todoQuickFocus = { key: todoLevel + ":box:" + key, until: Date.now() + 2000 }; renderAll(); }
+function addTo(key) {
+  adding = key; lateOnly = false; if (ticked) ticked.key = null;                                // the cursor belongs in the new box now
+  todoQuickFocus = { key: todoLevel + ":box:" + key, until: Date.now() + 2000 }; renderAll();
+  var i = document.querySelector(".tdk-add.open input"); if (i) i.focus();                    // at once, so the first letters aren't lost
+}
 
 /* ------------------------------------------------------------ the page */
 window.todoChecklist = function (S) {

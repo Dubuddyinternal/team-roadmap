@@ -766,7 +766,7 @@ function todoEditTask(t, S) {
     { k: "end", label: todoIsLog(t.group) ? "Finished on" : "Done by", type: "date", value: t.end, half: true },
     { k: "type", label: "Type — what it needs from you", type: "select", value: t.type || "", opts: [["", "— no type —"]].concat(TODO_TYPES.map(function (y) { return [y.k, y.i + " " + y.l + " — " + y.need]; })) },
     { k: "done", label: "Status", type: "select", value: t.done ? "done" : t.prog ? "progress" : "open", opts: [["open", "To do"], ["progress", "In progress"], ["done", "✓ Done"]] },
-    { k: "note", label: "Note (optional)", type: "area", value: t.note || "" }
+    { k: "note", label: "Note (optional)", type: "area", rows: 4, bar: true, value: t.note || "" }
   );
   var extra = [];
   if (i.open) extra.push(["Open ↗", "Open it on its board", function () { i.open(); }]);
