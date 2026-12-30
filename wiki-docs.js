@@ -163,6 +163,8 @@ var ICONS = {
   outdent: "M4 5h16M11 10h9M11 14h9M4 19h16M7.500 9L4.500 12l3 3", indent: "M4 5h16M11 10h9M11 14h9M4 19h16M4.500 9l3 3-3 3", clear: "M6 5h12M12 5l-2.500 9M8 19h5M15.500 14.500l5 5M20.500 14.500l-5 5", hr: "M4 12h16", quote: "M5 6v12M9 8h10M9 12h10M9 16h6", code: "M8.500 7l-5 5 5 5M15.500 7l5 5-5 5",
   h1: "M4 6v12M12 6v12M4 12h8M16 10l3-2v10", h2: "M4 6v12M11 6v12M4 12h7M15 10.200c.3-2.700 5-2.700 5 .1 0 2.200-3.300 3.700-5 7.700h5", h3: "M4 6v12M11 6v12M4 12h7M15 9c1.200-1.800 4.700-1.300 4.700 1 0 1.500-1.200 2.200-2.500 2.200 1.500 0 2.800.9 2.800 2.700 0 2.900-4 3.400-5.200 1.200", text: "M5 6h14M12 6v13",
   copy: "M9 9h11v11H9zM5 15H4V4h11v1", share: "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.500 19c.4-3.400 2.500-5 5.500-5s5.100 1.600 5.500 5M16 5.500a3 3 0 0 1 0 5.500M17.500 14.300c1.800.7 2.800 2.300 3 4.700", down: "M7 10l5 5 5-5", trash: "M5 7h14M10 7V4.500h4V7M7 7l1 13h8l1-13", open: "M13 5h6v6M19 5l-8 8M17 14v5H5V7h5", edit: "M5 19l1-4L16 5l3 3L9 18zM14 7l3 3", saved: "M7 18.500a4 4 0 0 1-.5-8A5.500 5.500 0 0 1 17 9.700a4.400 4.400 0 0 1 .3 8.800zM9.500 13.500l2 2 3.500-3.500",
+  more: "M12 5.500h.01M12 12h.01M12 18.500h.01", plus: "M12 5v14M5 12h14", search: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4", grid: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z", rows: "M4 6h16M4 12h16M4 18h16", tick: "M5 12.500l4.500 4.500L19 7.500", clock: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.500l3 1.500", pen: "M4 20h16M6 16l1-4 8-8 3 3-8 8z",
+  book: "M12 6.500C10.500 5 8 4.500 4 4.500V18c4 0 6.500.5 8 2 1.500-1.500 4-2 8-2V4.500c-4 0-6.500.5-8 2zM12 6.500V20", play: "M4 5h16v14H4zM10.500 9v6l4.500-3z", calendar: "M4 6h16v14H4zM4 10.500h16M8.500 3.500V8M15.500 3.500V8", folder: "M4 6h6l2 2.500h8V19H4z", slides: "M4 5h16v11H4zM12 16v4M8.500 20h7", lock: "M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3", globe: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM4 12h16M12 4c5 5 5 11 0 16M12 4c-5 5-5 11 0 16", team: "M9 4h6v5H9zM3 15h6v5H3zM15 15h6v5h-6zM12 9v3M6 15v-3h12v3",
   rowadd: "M4 4h16v7H4zM12 14v7M8.500 17.500h7", coladd: "M4 4h7v16H4zM14 12h7M17.500 8.500v7", fill: "M11 4l7 7-6.500 6.500a2 2 0 0 1-2.800 0L5 13.800a2 2 0 0 1 0-2.800zM19.500 15c1 1.500 1.500 2.300 1.500 3a1.500 1.500 0 0 1-3 0c0-.7.5-1.500 1.500-3z", list: "M4 6h10M4 12h16M4 18h13"
 };
 function ico(n) { return "<svg class=\"wd-i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"" + ICONS[n] + "\"/></svg>"; }
@@ -228,8 +230,8 @@ button.wd-oi:hover{background:#EDEFF2;border-radius:0 6px 6px 0}.wd-oi.on{border
 .wd-sw{display:grid;grid-template-columns:repeat(8,22px);gap:4px}.wd-sw button{width:22px;height:22px;border-radius:50%;border:1px solid rgba(0,0,0,.12);cursor:pointer}\
 .wd-grid{display:grid;grid-template-columns:repeat(8,18px);gap:3px}.wd-grid span{width:18px;height:18px;border:1px solid var(--line);border-radius:3px;cursor:pointer}.wd-grid span.hot{background:#D2E3FC;border-color:#1A73E8}\
 .wd-gl{font-size:12px;color:var(--muted);text-align:center;margin-top:6px}\
-.wd-menu{display:flex;flex-direction:column;min-width:220px}.wd-menu button{text-align:left;border:none;background:none;padding:9px 10px;border-radius:7px;font:inherit;font-size:14px;cursor:pointer}.wd-menu button:hover{background:var(--paper)}\
-.wd-menu small{display:block;color:var(--muted);font-size:12px}\
+.wd-menu{display:flex;flex-direction:column;min-width:230px;max-width:330px;max-height:min(440px,72vh);overflow:auto}.wd-menu button{display:flex;align-items:center;gap:13px;text-align:left;border:none;background:none;padding:9px 12px;border-radius:7px;font:500 14px/1.35 var(--sans);color:#1F1F1F;cursor:pointer;flex:none}.wd-menu button:hover,.wd-menu button:focus{background:#F0F2F5;outline:none}.wd-menu .wd-i{color:#5F6368}.wd-menu button.x,.wd-menu button.x .wd-i{color:#B3261E}.wd-menu>i{height:1px;background:#E6E8EB;margin:5px 0;flex:none}\
+.wd-menu small{display:block;color:#6B7178;font-weight:400;font-size:12.5px}.wd-lf p.wd-say{color:#1F1F1F;font-size:14px;line-height:1.45}.wd-lf button.pri.x{background:#B3261E}\
 .wd-stl{display:flex;flex-direction:column;min-width:240px}.wd-stl button{display:flex;align-items:center;justify-content:space-between;gap:18px;border:none;background:none;border-radius:6px;padding:7px 12px;text-align:left;cursor:pointer;color:#1F1F1F;font-family:var(--sans)}.wd-stl button:hover,.wd-stl button.on{background:#F0F2F5}.wd-stl small{font:500 12px var(--sans);color:#80868B}\
 .wd-row{display:flex;gap:2px}\
 .wd-ins{width:296px;max-height:330px;overflow:auto;padding:6px}.wd-ins h5{margin:6px 10px 4px;font:600 11.5px var(--sans);color:#80868B}.wd-ins button{display:flex;align-items:center;gap:12px;width:100%;border:none;background:none;border-radius:8px;padding:6px 8px;text-align:left;cursor:pointer;color:#1F1F1F;font:500 14px/1.3 var(--sans)}.wd-ins button.on{background:#F0F2F5}.wd-ins button>span:first-child{width:34px;height:34px;border:1px solid #E1E4E8;border-radius:7px;display:grid;place-items:center;flex:none;background:#fff;color:#444746}.wd-ins small{display:block;font:400 12.5px var(--sans);color:#80868B}\
@@ -245,7 +247,7 @@ button.wd-oi:hover{background:#EDEFF2;border-radius:0 6px 6px 0}.wd-oi.on{border
 .wd-area figure.wd-dia{display:block;margin:14px 0;padding:0}\
 @media(hover:none){[data-tip]:after{display:none!important}}@media(max-width:1150px){.wd-hint{display:none}}@media(max-width:900px){.wd-tbw{left:0}.wd-tb{flex-wrap:nowrap!important;overflow-x:auto;width:auto!important;max-width:100%}.wd-tb button{flex:none}.wd-bar{flex-wrap:nowrap;overflow-x:auto;border-radius:12px}.wd-share span{display:none}.wd-share{padding:10px}.wd-logo{display:none}.wd-tt1{flex:1}.wd-outline{display:none}.wd-sheet,.wd-sheet.wide{padding:28px 20px}.wd-scroll{padding:10px 6px 80px}}\
 @media print{body>*:not(#wd-print){display:none!important}}";
-function injectCss() { if ($id("wd-css")) return; var s = el("style"); s.id = "wd-css"; s.textContent = CSS; document.head.appendChild(s); }
+function injectCss() { if ($id("wd-css")) return; var s = el("style"); s.id = "wd-css"; s.textContent = CSS.replace(/\.wd-area/g, ":is(.wd-area,.wd-view)");      /* .wd-view: a document shown small on the front page */ document.head.appendChild(s); }
 
 /* ---------------------------------------------------------- the editor page */
 var cur = null, area = null, editable = false, saveT = null, pop = null, titled = false;
@@ -886,7 +888,7 @@ function open(id) {
   document.body.appendChild(pg);
   document.body.style.overflow = "hidden";
   outline(); counts(); if (editable) { fixTasks(); states(); }
-  if (editable) setTimeout(function () { if (!r.text && (r.title === "Untitled document")) { ti.focus(); ti.select(); } else area.focus(); }, 50);
+  if (editable) setTimeout(function () { if (!r.text && (r.title === "Untitled document")) { ti.focus(); ti.select(); } else if (area) area.focus(); }, 50);
   try { history.replaceState(null, "", location.pathname + location.search + "#wiki=" + encodeURIComponent(r.id)); } catch (_) { }
 }
 function close(quiet) {
@@ -900,18 +902,20 @@ function close(quiet) {
   if (!quiet && typeof renderDocLib === "function" && $id("dl-page") && $id("dl-page").style.display === "block") renderDocLib();
 }
 
-/* ---------------------------------------------------------- the ＋ Add menu */
+/* ---------------------------------------------------------- menus: under a button, and the ＋ New one */
+/* items: [icon, words, what it does, class, a small line under it], or null for a line between them */
+function menu(anchor, items) {
+  injectCss(); var m = el("div", "wd-menu"); m.setAttribute("role", "menu");
+  items.forEach(function (x) { if (!x) { m.appendChild(el("i")); return; } var b = btn(x[3] || "", (x[0] ? ico(x[0]) : "<span class=\"wd-i\"></span>") + "<span>" + mtEsc(x[1]) + (x[4] ? "<small>" + mtEsc(x[4]) + "</small>" : "") + "</span>", "", function () { closePop(); x[2](); }); b.setAttribute("role", "menuitem"); m.appendChild(b); });
+  m.onkeydown = function (e) {
+    var all = Array.prototype.slice.call(m.querySelectorAll("button")), i = all.indexOf(document.activeElement);
+    if (e.key === "Escape") { e.stopPropagation(); closePop(); anchor.focus(); } else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); all[(i + (e.key === "ArrowDown" ? 1 : all.length - 1)) % all.length].focus(); }
+  };
+  openPop(anchor, m); m.querySelector("button").focus({ preventScroll: true });
+}
 function addMenu(anchor) {
-  injectCss();
-  var m = el("div", "wd-menu");
-  var a = el("button"); a.innerHTML = "\uD83D\uDCDD New document<small>Write it right here \u2014 headings, lists, tables, images</small>";
-  a.onclick = function () { closePop(); dlOpenDialog(null, true); };
-  var c = el("button"); c.innerHTML = "\uD83D\uDD00 New diagram<small>Flow chart, org chart, who does what \u2014 draw it or import it from Claude</small>";
-  c.onclick = function () { closePop(); dlOpenDialog(null, true, true); };
-  var b = el("button"); b.innerHTML = "\uD83D\uDD17 Add a link<small>Google Doc, Sheet, Loom, YouTube, Notion\u2026</small>";
-  b.onclick = function () { closePop(); dlOpenDialog(null, false); };
-  m.append(a); if (window.WDia) m.append(c); m.append(b);
-  openPop(anchor, m);
+  menu(anchor, [["list", "New document", function () { dlOpenDialog(null, true); }, "", "Write it right here: headings, lists, tables, pictures"]].concat(window.WDia ? [["diagram", "New diagram", function () { dlOpenDialog(null, true, true); }, "", "Flow chart, org chart, who does what. Draw it, or import it from Claude"]] : [],
+    [["link", "Add a link", function () { dlOpenDialog(null, false); }, "", "Google Doc, Sheet, Loom, YouTube, Notion\u2026"]]));
 }
 
 /* ---------------------------------------------------------- deep links (…#wiki=<id>) */
@@ -930,5 +934,5 @@ function openFromHash() {
 window.addEventListener("load", openFromHash);
 window.addEventListener("hashchange", openFromHash);
 
-window.WD = { open: open, close: close, clean: clean, plainText: plainText, addMenu: addMenu, addDiagram: addDiagram, templates: TEMPLATES, sectionTemplate: SECTION_TEMPLATE, link: docLink };
+window.WD = { open: open, close: close, clean: clean, plainText: plainText, addMenu: addMenu, addDiagram: addDiagram, templates: TEMPLATES, sectionTemplate: SECTION_TEMPLATE, link: docLink, css: injectCss, icon: ico, menu: menu, pop: openPop, closePop: closePop, when: when };
 })();
