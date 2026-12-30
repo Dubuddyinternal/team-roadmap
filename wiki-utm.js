@@ -134,10 +134,9 @@ function utmChecks(f) {
 function utmSave() { if (typeof pushAll === "function") pushAll(); }
 
 /* ---------- render ---------- */
-function utmIsMarketing(u) { return !!u && /marketing/i.test(u.name || ""); }
 function utmHead(h) {
   var R = utmRules();
-  h.innerHTML = '<h2>🔗 UTM builder</h2><p>Every campaign link, built the same way. Pick from the rules, copy, and it’s saved for the team.' +
+  h.innerHTML = '<h2>UTM builder</h2><p>Every campaign link, built the same way. Pick from the rules, copy, and it’s saved for the team.' +
     (UTM_RULES && UTM_RULES.updatedAt ? ' Rules last changed ' + mtEsc(UTM_RULES.updatedAt) + (UTM_RULES.updatedBy ? ' by ' + mtEsc(ppMemName(UTM_RULES.updatedBy)) : '') + '.' : '') + '</p>' +
     '<div class="dl-seg utm-tabs" style="display:inline-flex;margin-top:12px">' +
     [["build", "Build a link"], ["links", "Team links (" + UTM_LINKS.links.length + ")"], ["rules", "Rules" + (utmCanEdit() ? " ✎" : " 🔒")]].map(function (t) {
