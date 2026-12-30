@@ -14,7 +14,8 @@
    The editor works like a light Google Docs: undo / redo, paragraph styles
    (headings, quote, code), bold / italic / underline / strike, text colour
    and highlight, links, alignment, bullet / numbered / check lists, indent,
-   tables, images (uploaded or pasted, shrunk to fit), diagrams (drawn, ready-made
+   tables (rows and columns added and deleted from the buttons above the table, the
+   ＋ on its edges, or Tab in the last cell), images (uploaded or pasted, shrunk to fit), diagrams (drawn, ready-made
    or imported from Claude), dividers, clear formatting, an outline of the headings, word count, autosave, and
    print / save as PDF. Pasting from Google Docs or Word keeps the
    formatting but drops anything unsafe.
@@ -108,9 +109,26 @@ function cleanNode(node, doc) {
     cleanNode(c, doc);
   });
 }
+/* a table (or a paragraph, list, diagram…) that got inside a heading takes the heading's size and turns up in the
+   outline: put it after the heading, where it belongs */
+function outOfHeadings(root) {
+  var BLOCK = /^(TABLE|P|UL|OL|DIV|FIGURE|BLOCKQUOTE|PRE|HR|H[1-4])$/, blank = function (n) { return n.nodeName === "BR" || (n.nodeType === 3 && !n.nodeValue.trim()); };
+  Array.prototype.slice.call(root.querySelectorAll("h1,h2,h3,h4")).reverse().forEach(function (h) {
+    var kids = Array.prototype.slice.call(h.childNodes), i = kids.findIndex(function (n) { return BLOCK.test(n.nodeName); }); if (i < 0) return;
+    var after = h, p = null, put = function (n) { after.parentNode.insertBefore(n, after.nextSibling); after = n; };
+    kids.slice(i).forEach(function (n) {
+      if (BLOCK.test(n.nodeName)) { p = null; put(n); return; }
+      if (!p) { if (blank(n)) { h.removeChild(n); return; } p = root.ownerDocument.createElement("p"); put(p); }   // loose words between blocks: a paragraph
+      p.appendChild(n);
+    });
+    while (h.firstChild && blank(h.firstChild)) h.removeChild(h.firstChild);
+    while (h.lastChild && blank(h.lastChild)) h.removeChild(h.lastChild);
+    if (!h.firstChild) h.parentNode.removeChild(h);
+  });
+}
 function clean(html) {
   var doc = new DOMParser().parseFromString("<body>" + String(html || "") + "</body>", "text/html");
-  cleanNode(doc.body, doc);
+  cleanNode(doc.body, doc); outOfHeadings(doc.body);
   return doc.body.innerHTML;
 }
 function plainText(html) {
@@ -161,7 +179,7 @@ var CSS = "\
 .wd-area code{font-family:var(--mono);font-size:.92em;background:#F1F3F4;border-radius:4px;padding:1px 4px}\
 .wd-area a{color:#1A73E8}.wd-area hr{border:none;border-top:1px solid #DADCE0;margin:18px 0}\
 .wd-area img{max-width:100%;height:auto;border-radius:4px}\
-.wd-area table{border-collapse:collapse;width:100%;margin:8px 0 14px}.wd-area th,.wd-area td{border:1px solid #DADCE0;padding:6px 9px;vertical-align:top;min-width:40px}\
+.wd-area table{border-collapse:collapse;width:100%;margin:8px 0 26px}.wd-area th,.wd-area td{border:1px solid #DADCE0;padding:6px 9px;vertical-align:top;min-width:40px}\
 .wd-area th{background:#F8F9FA;font-weight:600;text-align:left}\
 .wd-area ul.wd-tasks{list-style:none;padding-left:4px}.wd-area ul.wd-tasks li{display:flex;gap:8px;align-items:flex-start}\
 .wd-area input.wd-tk{margin-top:6px;width:15px;height:15px;flex:none}\
@@ -173,8 +191,11 @@ var CSS = "\
 .wd-menu{display:flex;flex-direction:column;min-width:220px}.wd-menu button{text-align:left;border:none;background:none;padding:9px 10px;border-radius:7px;font:inherit;font-size:14px;cursor:pointer}.wd-menu button:hover{background:var(--paper)}\
 .wd-menu small{display:block;color:var(--muted);font-size:12px}\
 .wd-sheet.wide{max-width:1280px;padding:56px 60px}\
+.wd-sheet{position:relative}.wd-body{position:relative}.wd-tbw{position:absolute;z-index:3;left:220px;right:0;top:9px;display:flex;justify-content:center;pointer-events:none;padding:0 10px}.wd-tb{pointer-events:auto;display:flex;flex-wrap:wrap;align-items:center;gap:2px;background:var(--card);border:1px solid var(--line);border-radius:9px;padding:3px;box-shadow:0 3px 12px rgba(60,64,67,.2);width:max-content}\
+.wd-tb button{border:none;background:none;border-radius:6px;padding:5px 8px;font:500 12px/1.2 var(--sans);color:#3c4043;cursor:pointer;white-space:nowrap}.wd-tb button:hover{background:#E8F0FE;color:#1A73E8}.wd-tb button.x:hover{background:#FCE8E6;color:#C5221F}.wd-area td,.wd-area th{scroll-margin:64px 30px 40px}.wd-tb i{width:1px;height:16px;background:var(--line);margin:0 3px}\
+.wd-te{position:absolute;z-index:2;border:none;border-radius:5px;background:#EDF0F3;color:#5F6368;font:600 13px/1 var(--sans);padding:0;cursor:pointer;opacity:.75}.wd-te:hover{background:#1A73E8;color:#fff;opacity:1}.wd-te.r{width:17px}.wd-te.b{height:17px}\
 .wd-area figure.wd-dia{display:block;margin:14px 0;padding:0}\
-@media(max-width:900px){.wd-outline{display:none}.wd-sheet,.wd-sheet.wide{padding:28px 20px}.wd-scroll{padding:10px 6px 80px}}\
+@media(max-width:900px){.wd-tbw{left:0}.wd-outline{display:none}.wd-sheet,.wd-sheet.wide{padding:28px 20px}.wd-scroll{padding:10px 6px 80px}}\
 @media print{body>*:not(#wd-print){display:none!important}}";
 function injectCss() { if ($id("wd-css")) return; var s = el("style"); s.id = "wd-css"; s.textContent = CSS; document.head.appendChild(s); }
 
@@ -190,6 +211,13 @@ function openPop(anchor, node) {
 }
 function cmd(c, v) { area.focus(); try { document.execCommand("styleWithCSS", false, c === "foreColor" || c === "hiliteColor"); } catch (_) { } document.execCommand(c, false, v == null ? null : v); changed(); }
 function block(tag) { area.focus(); document.execCommand("formatBlock", false, "<" + tag + ">"); changed(); }
+/* a table, picture or diagram gets a line of its own under the heading the cursor is in, not a place inside it */
+function ownLine() {
+  area.focus(); var s = window.getSelection(), n = s && s.anchorNode; while (n && n !== area && !/^H[1-6]$/.test(n.nodeName)) n = n.parentNode;
+  if (!n || n === area) return;
+  if (n.textContent.trim()) { var r = document.createRange(); r.selectNodeContents(n); r.collapse(false); s.removeAllRanges(); s.addRange(r); document.execCommand("insertParagraph"); }
+  document.execCommand("formatBlock", false, "<p>");
+}
 function insertHTML(h) { area.focus(); document.execCommand("insertHTML", false, h); changed(); }
 
 function setStatus(t) { var s = $id("wd-status"); if (s) s.textContent = t; }
@@ -198,7 +226,7 @@ function changed() {
   setStatus("Saving\u2026");
   clearTimeout(saveT);
   saveT = setTimeout(save, 900);
-  showDiagrams(); outline(); counts();
+  showDiagrams(); outline(); counts(); tableTools();
 }
 /* the team's data is loaded afresh now and then (coming back to the tab, a teammate's save): the open document must
    then go into the new copy, or everything written from there on would be saved nowhere */
@@ -258,7 +286,120 @@ function colorPop(anchor, which) {
 }
 function saveSel() { var s = window.getSelection(); return s && s.rangeCount ? s.getRangeAt(0).cloneRange() : null; }
 function restoreSel(r) { if (!r) return; area.focus(); var s = window.getSelection(); s.removeAllRanges(); s.addRange(r); }
+/* ---------------------------------------------------------- a table's rows and columns */
+function cellOf(n) { while (n && n !== area && !/^T[HD]$/.test(n.nodeName)) n = n.parentNode; return n && n !== area && area && area.contains(n) ? n : null; }
+function curCell() { var s = window.getSelection(); return area && editable && s && s.rangeCount ? cellOf(s.anchorNode) : null; }
+// the table that's selected as a whole (that's how undo leaves it)
+function selTable() { var s = window.getSelection(); if (!area || !editable || !s || !s.rangeCount) return null; var r = s.getRangeAt(0), n = r.startContainer; n = n.nodeType === 1 ? n.childNodes[r.startOffset] : null; return n && n.nodeName === "TABLE" && area.contains(n) ? n : null; }
+function tableOf(c) { while (c && c.nodeName !== "TABLE") c = c.parentNode; return c; }
+// grid[row][column] = the cell there; a merged cell stands in every place it covers
+function gridOf(t) {
+  var g = [], R = t.rows.length; for (var i = 0; i < R; i++) g.push([]);
+  Array.prototype.forEach.call(t.rows, function (tr, r) {
+    var c = 0;
+    Array.prototype.forEach.call(tr.cells, function (x) { while (g[r][c]) c++; var w = x.colSpan || 1, h = Math.min(x.rowSpan || R, R - r); for (var i = 0; i < h; i++) for (var j = 0; j < w; j++) g[r + i][c + j] = x; c += w; });
+  });
+  return g;
+}
+function placeOf(g, cell) { for (var r = 0; r < g.length; r++) { var c = g[r].indexOf(cell); if (c >= 0) return { r: r, c: c }; } return { r: 0, c: 0 }; }
+function widthOf(g) { return Math.max.apply(null, g.map(function (r) { return r.length; })); }
+function newCell(t, tag) { var x = t.ownerDocument.createElement(tag); x.innerHTML = "<br>"; return x; }
+// put a cell into a row, before the first one of that row that stands at column c or later
+function seat(t, g, r, c, x) { var tr = t.rows[r], at = null; for (var k = c; k < g[r].length && !at; k++) if (g[r][k] && g[r][k] !== x && g[r][k].parentNode === tr) at = g[r][k]; tr.insertBefore(x, at); }
+var allHead = function (row) { return row.length > 0 && row.every(function (x) { return x.nodeName === "TH"; }); };
+function addCol(t, c) {           // a new column at c
+  var g = gridOf(t), wide = [];
+  g.forEach(function (row, r) {
+    var a = row[c - 1], b = row[c];
+    if (a && a === b) { if (wide.indexOf(a) < 0) { wide.push(a); a.colSpan++; } return; }     // inside a merged cell: it gets wider
+    seat(t, g, r, c, newCell(t, (b || a || { nodeName: "TD" }).nodeName));
+  });
+}
+function addRow(t, r) {           // a new row at r
+  var g = gridOf(t), n = widthOf(g), up = g[r - 1], dn = g[r], like = dn && !allHead(dn) ? dn : up && !allHead(up) ? up : null, tr = t.ownerDocument.createElement("tr"), tall = [];
+  for (var c = 0; c < n; c++) {
+    if (up && dn && up[c] && up[c] === dn[c]) { if (tall.indexOf(up[c]) < 0) { tall.push(up[c]); up[c].rowSpan++; } continue; }
+    tr.appendChild(newCell(t, like && like[c] && like[c].nodeName === "TH" ? "TH" : "TD"));    // a first column of headings goes on; the top row's doesn't
+  }
+  var next = t.rows[r], last = t.rows[r - 1];
+  if (next) next.parentNode.insertBefore(tr, next);
+  else if (last.parentNode.nodeName === "THEAD") t.appendChild(t.ownerDocument.createElement("tbody")).appendChild(tr);
+  else last.parentNode.appendChild(tr);
+}
+function delRow(t, r) {
+  var g = gridOf(t), seen = [];
+  g[r].forEach(function (x, c) { if (seen.indexOf(x) >= 0) return; seen.push(x); if (x.rowSpan > 1) { x.rowSpan--; if (x.parentNode === t.rows[r] && t.rows[r + 1]) seat(t, g, r + 1, c, x); } });
+  t.rows[r].parentNode.removeChild(t.rows[r]);
+}
+function delCol(t, c) { var seen = []; gridOf(t).forEach(function (row) { var x = row[c]; if (!x || seen.indexOf(x) >= 0) return; seen.push(x); if (x.colSpan > 1) x.colSpan--; else x.parentNode.removeChild(x); }); }
+function caretIn(x) { if (!x) return; area.focus({ preventScroll: true }); var r = document.createRange(), s = window.getSelection(); r.selectNodeContents(x); r.collapse(true); s.removeAllRanges(); s.addRange(r); x.scrollIntoView({ block: "nearest", inline: "nearest" }); }
+/* change a table: `fn` works on a copy and says where the cursor goes; the copy then takes the table's place as one
+   step of the editor's own undo */
+function editTable(t, fn) {
+  if (!t || !area.contains(t)) return;
+  var all = function () { return area.querySelectorAll("table"); }, i = Array.prototype.indexOf.call(all(), t), n = all().length, k = t.cloneNode(true), to = fn(k), html = k.rows.length && widthOf(gridOf(k)) ? clean(k.outerHTML) : "";
+  area.focus({ preventScroll: true }); var r = document.createRange(), s = window.getSelection(); r.selectNode(t); s.removeAllRanges(); s.addRange(r);
+  if (!html) { document.execCommand("delete"); if (area.contains(t)) t.parentNode.removeChild(t); changed(); tableTools(); return; }
+  document.execCommand("insertHTML", false, html);
+  var now = all()[i], same = now && all().length === n && !area.contains(t) && now.rows.length === k.rows.length && widthOf(gridOf(now)) === widthOf(gridOf(k)) && now.textContent === k.textContent;
+  if (!same) { document.execCommand("undo"); var old = all()[i]; if (old) { old.parentNode.replaceChild(k, old); now = k; } }     // the browser made something else of it: put it in directly
+  if (now && to) caretIn((gridOf(now)[to.r] || [])[to.c]);
+  changed(); tableTools();
+}
+var TABLE_DO = {
+  below: function (t, p, x) { var r = p.r + (x ? Math.max(1, x.rowSpan) : 1); addRow(t, r); return { r: r, c: p.c }; },
+  above: function (t, p) { addRow(t, p.r); return p; },
+  right: function (t, p, x) { var c = p.c + (x ? Math.max(1, x.colSpan) : 1); addCol(t, c); return { r: p.r, c: c }; },
+  left: function (t, p) { addCol(t, p.c); return p; },
+  delrow: function (t, p) { delRow(t, p.r); return { r: Math.min(p.r, t.rows.length - 1), c: p.c }; },
+  delcol: function (t, p) { delCol(t, p.c); return { r: p.r, c: Math.max(0, Math.min(p.c, t.rows.length ? widthOf(gridOf(t)) - 1 : 0)) }; },
+  del: function (t) { while (t.rows.length) t.rows[0].parentNode.removeChild(t.rows[0]); return null; },
+  lastrow: function (t) { var r = t.rows.length; addRow(t, r); return { r: r, c: 0 }; },
+  lastcol: function (t) { var c = widthOf(gridOf(t)); addCol(t, c); return { r: 0, c: c }; }
+};
+var TABLE_BTNS = [["below", "\uFF0B Row below"], ["above", "\uFF0B Row above"], ["right", "\uFF0B Column right"], ["left", "\uFF0B Column left"], null, ["delrow", "Delete row"], ["delcol", "Delete column"], ["del", "Delete table"]];
+function tableDo(what, t) {
+  var x = curCell(); if (!t) { t = tableOf(x) || selTable(); if (!t) return; }
+  if (what === "del" && t.textContent.trim() && !window.confirm("Delete the whole table?")) return;
+  var p = x && tableOf(x) === t ? placeOf(gridOf(t), x) : { r: 0, c: 0 };
+  editTable(t, function (k) { return TABLE_DO[what](k, p, x && tableOf(x) === t ? x : null); });
+}
+/* the buttons for the table the cursor is in, docked under the toolbar (so they hide nothing and stay put), and a ＋ on its right and bottom edge (also when the mouse is over it) */
+var tools = null, tbar = null, hoverT = null;
+function tableTools() {
+  if (!tools || !area) return;
+  var ct = tableOf(curCell()) || selTable(), t = ct || (hoverT && area.contains(hoverT) ? hoverT : null), er = tools.children[0], eb = tools.children[1];
+  tbar.style.display = ct ? "" : "none"; tools.style.display = t ? "" : "none"; if (!t) return;
+  var o = tools.parentNode.getBoundingClientRect(), b = t.getBoundingClientRect(), x = b.left - o.left, y = b.top - o.top;
+  er.style.cssText = "left:" + (x + b.width + 3) + "px;top:" + y + "px;height:" + b.height + "px"; eb.style.cssText = "left:" + x + "px;top:" + (y + b.height + 3) + "px;width:" + b.width + "px";
+  er._t = eb._t = t;
+}
+function tableToolsIn(sheet, sc, body) {
+  tools = el("div", "wd-tt"); tbar = el("div", "wd-tbw"); var bar = el("div", "wd-tb"), btn = function (cls, txt, tip, fn) { var b = el("button", cls, txt); b.type = "button"; if (tip) { b.title = tip; b.setAttribute("aria-label", tip); } b.onmousedown = function (e) { e.preventDefault(); }; b.onclick = fn; return b; };
+  TABLE_BTNS.forEach(function (x) { bar.appendChild(x ? btn(/^del/.test(x[0]) ? "x" : "", x[1], "", function () { tableDo(x[0]); }) : el("i")); });
+  tbar.appendChild(bar); body.appendChild(tbar);
+  tools.append(btn("wd-te r", "\uFF0B", "Add a column", function () { tableDo("lastcol", this._t); }), btn("wd-te b", "\uFF0B", "Add a row", function () { tableDo("lastrow", this._t); }));
+  sheet.appendChild(tools); hoverT = null;
+  sc.addEventListener("mousemove", function (e) {
+    var c = cellOf(e.target), t = c && tableOf(c);
+    if (!t && hoverT) { var b = hoverT.getBoundingClientRect(); if (e.clientX > b.left - 6 && e.clientX < b.right + 26 && e.clientY > b.top - 6 && e.clientY < b.bottom + 26) t = hoverT; }
+    if (t !== hoverT) { hoverT = t; tableTools(); }
+  });
+  tableTools();
+}
+document.addEventListener("selectionchange", function () { if (tools) tableTools(); });
+window.addEventListener("resize", function () { if (tools) tableTools(); });
+/* Tab: the next cell, and a new row after the last one. Shift+Tab: back */
+function tableTab(e) {
+  var x = curCell(); if (!x) return false; e.preventDefault();
+  var t = tableOf(x), cells = Array.prototype.filter.call(t.querySelectorAll("th,td"), function (c) { return tableOf(c) === t; }), n = cells[cells.indexOf(x) + (e.shiftKey ? -1 : 1)];
+  if (n) caretIn(n); else if (!e.shiftKey) tableDo("lastrow", t);
+  return true;
+}
 function tablePop(anchor) {
+  if (curCell()) {                                                // in a table already: change this one
+    var m = el("div", "wd-menu"); TABLE_BTNS.forEach(function (x) { if (!x) return; var b = el("button", "", x[1]); b.onmousedown = function (e) { e.preventDefault(); }; b.onclick = function () { closePop(); tableDo(x[0]); }; m.appendChild(b); }); openPop(anchor, m); return;
+  }
   var saved = saveSel();
   var g = el("div", "wd-grid"), lbl = el("div", "wd-gl", "Pick a size");
   for (var r = 1; r <= 8; r++) for (var c = 1; c <= 8; c++) (function (r, c) {
@@ -268,7 +409,7 @@ function tablePop(anchor) {
     s.onclick = function () {
       closePop(); restoreSel(saved);
       var rows = ""; for (var i = 0; i < r; i++) { var cells = ""; for (var j = 0; j < c; j++) cells += i === 0 ? "<th><br></th>" : "<td><br></td>"; rows += "<tr>" + cells + "</tr>"; }
-      insertHTML("<table class=\"wd-tbl\"><tbody>" + rows + "</tbody></table><p><br></p>");
+      ownLine(); insertHTML("<table class=\"wd-tbl\"><tbody>" + rows + "</tbody></table><p><br></p>");
     };
     g.appendChild(s);
   })(r, c);
@@ -305,7 +446,7 @@ function imageToData(file, cb) {
 function pickImage() {
   var saved = saveSel();
   var inp = el("input"); inp.type = "file"; inp.accept = "image/*";
-  inp.onchange = function () { imageToData(inp.files[0], function (d) { restoreSel(saved); insertHTML("<img src=\"" + d + "\" alt=\"\"><p><br></p>"); }); };
+  inp.onchange = function () { imageToData(inp.files[0], function (d) { restoreSel(saved); ownLine(); insertHTML("<img src=\"" + d + "\" alt=\"\"><p><br></p>"); }); };
   inp.click();
 }
 function taskList() {
@@ -384,7 +525,7 @@ function openDia(f) {
 function insertDiagram(d, draw, sel) {
   var id = newDiaId(); SEEN[id] = d; DRAWN[id] = 1;
   if (sel && area.contains(sel.startContainer)) restoreSel(sel); else { area.focus(); var r = document.createRange(); r.selectNodeContents(area); r.collapse(false); var s = window.getSelection(); s.removeAllRanges(); s.addRange(r); }
-  insertHTML("<figure class=\"wd-dia\" data-dia=\"" + id + "\" contenteditable=\"false\">\u00a0</figure><p><br></p>");
+  ownLine(); insertHTML("<figure class=\"wd-dia\" data-dia=\"" + id + "\" contenteditable=\"false\">\u00a0</figure><p><br></p>");
   var f = area.querySelector("figure[data-dia=\"" + id + "\"]");
   if (!f) { f = el("figure", "wd-dia"); f.setAttribute("data-dia", id); area.append(f, el("p")); changed(); }
   if (draw) openDia(f); else f.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -449,7 +590,7 @@ function toolbar() {
   B("\u21E4", "Decrease indent", function () { cmd("outdent"); });
   B("\u21E5", "Increase indent", function () { cmd("indent"); });
   sep();
-  B("\u25A6", "Insert table", function (b) { tablePop(b); });
+  B("\u25A6", "Table: insert one, or add rows and columns to the one you're in", function (b) { tablePop(b); });
   B("\uD83D\uDDBC", "Insert image", pickImage);
   if (window.WDia) B("\uD83D\uDD00 Diagram", "Insert a flow chart or other diagram, or import one from Claude", addDiagram);
   B("\u2015", "Divider line", function () { cmd("insertHorizontalRule"); });
@@ -493,6 +634,7 @@ function open(id) {
     area.addEventListener("input", changed);
     area.addEventListener("change", function (e) { var t = e.target; if (t && t.classList && t.classList.contains("wd-tk")) { if (t.checked) t.setAttribute("checked", "checked"); else t.removeAttribute("checked"); changed(); } });
     area.addEventListener("keydown", function (e) {
+      if (e.key === "Tab" && !e.ctrlKey && !e.metaKey && !e.altKey && tableTab(e)) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); addLink(); }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); clearTimeout(saveT); save(); }
     });
@@ -513,7 +655,7 @@ function open(id) {
   }
   // diagrams with no place in the text: a page still open on an older version of the app saved the document without them
   Object.keys(r.diagrams || {}).forEach(function (id) { if (DIA_ID.test(id) && !area.querySelector("figure[data-dia=\"" + id + "\"]")) { var f = el("figure", "wd-dia"); f.setAttribute("data-dia", id); area.appendChild(f); if (editable) area.appendChild(el("p")).appendChild(el("br")); } });
-  sheet.append(meta, area); sc.appendChild(sheet); showDiagrams();
+  sheet.append(meta, area); sc.appendChild(sheet); showDiagrams(); tools = tbar = null; if (editable) tableToolsIn(sheet, sc, body);
   body.append(ol, sc); pg.appendChild(body);
   var ft = el("div", "wd-foot"); ft.id = "wd-foot"; pg.appendChild(ft);
   document.body.appendChild(pg);
@@ -528,7 +670,7 @@ function close(quiet) {
   saveT = null;
   var pg = $id("wd-page"); if (pg) pg.remove();
   document.body.style.overflow = "";
-  cur = null; area = null;
+  cur = null; area = null; tools = tbar = hoverT = null;
   try { if (/^#wiki=/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search); } catch (_) { }
   if (!quiet && typeof renderDocLib === "function" && $id("dl-page") && $id("dl-page").style.display === "block") renderDocLib();
 }
