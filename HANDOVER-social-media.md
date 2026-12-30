@@ -85,3 +85,18 @@ Data is saved in `space.sx.rivals`. Code: `renderRivals` in `social-space.js`.
   1. Run `supabase/stage22c_social_weekly.sql`.
   2. Create the Edge Function **`social-weekly`** from `supabase/functions/social-weekly/index.ts` with **Verify JWT OFF**. It uses the same Zoho secrets and the same key (`feedback_cron.cron_key`) as `feedback-remind`.
 - The pg_cron job is `social-weekly` (`30 3 * * 1`), which calls `social_weekly_tick()`.
+
+## Channels, editor and the Editing board (Dec 2026)
+
+- **Analysis only on the main space.** 📊 Analysis reads DU Buddy's own YouTube and Instagram, so only the team's first Social Media space (the oldest one) has it. The other channels (Topper Bhai, PANCHAM SLAPS and so on) open on ✅ Tasks. This is `tabDropped` / `socIsMain` in `index.html`.
+- **The sidebar folds.** Clicking a channel that's already open folds or unfolds its list of sections (`SOC_FOLD` in `index.html`).
+- **A card's people.** "Assigned to" is gone from the card's Details. Instead there are two parts:
+  - **✂️ Edited by**: a date and the editor (`editDate`, `editorId`, `editor`).
+  - **📤 Goes live on**: a date, a time and **Posted by** (`posterId`, `poster`).
+
+  `ownerIds` is kept as editor + poster, so emails, 🔔 and "Assigned to me" still work. A card from before opens with its first assignee as Posted by.
+- **✂️ Editing board** (`editing-space.js`, type `editing`, Marketing → ＋ Add space → Editing board):
+  - It's a calendar of every card in every Social Media space that has an editor and an edit date. It's filtered to the editor's own videos when they open it, and a strip shows anything past its edit date.
+  - Opening a video shows the channel, the dates, the raw video, the brief and the description, plus **Open the full card**, where the editor can play uploaded raw files and upload the edit.
+  - **✅ Video is edited** (with an optional link) sets `editedAt`, `editedBy` and `editedLink`, and the card leaves the calendar. Ticking "Show edited" brings those cards back. Changing the edit date or editor later puts the card back on the board.
+  - On the dubuddy team, "Aditya Editing Board" is created once inside the Marketing space (`seedEditingBoard`).
