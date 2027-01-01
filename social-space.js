@@ -3924,7 +3924,7 @@ function openCard(id,showGate,preset){
               <div class="fld"><label for="c-sched">Date</label><input id="c-sched" type="date" value="${c.scheduled||""}"></div>
               <div class="fld"><label for="c-time">At</label><input id="c-time" type="time" value="${esc(c.time||slotPlan(c.platform).time)}"></div></div>
               <div class="fld"><label for="c-poster">Posted by</label>${who(c.posterId||(!c.editorId&&!c.posterId?(asg[0]||""):""),"c-poster")}</div></div>
-            <p class="hint" style="margin:0 0 8px">The editor and the person posting each get an email, a 🔔 and a Slack message (if they use the same email there) when you save.</p>`; })()}
+            <p class="hint" style="margin:0 0 8px">The editor and the person posting each get an email, a 🔔 and a Slack message when you save.</p>`; })()}
         <div class="kvs">${kv("Type",esc(F.icon+" "+F.name))}
           ${F.video&&!live&&slot&&!shot?kv("Shoot by",`<b style="color:${due<today()?"var(--crit)":"inherit"}">${esc(dow(due).slice(0,3))} ${esc(dmy(due))}</b>`):""}
           ${srcIdea?kv("From idea",`<button type="button" class="linkbtn" data-openidea>${esc(String(srcIdea.idea||"the idea").slice(0,40))} ↗</button>`):""}

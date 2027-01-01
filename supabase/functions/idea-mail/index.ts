@@ -23,14 +23,17 @@
 //   action "test"      sends a template to the caller's own email (needs
 //                      "Review student ideas")
 //   action "assign"    Marketing → a campaign item was given an accountable
-//                      teammate: they get an email + a 🔔 + a private Slack
+//                      teammate: they get an email + a 🔔 + a Slack
 //                      message. The caller must be able to edit in the team;
 //                      the person must be in it. item.role (social cards) is
 //                      "editor", "poster" or "both": it changes the wording.
 //
 // Slack: the DU Buddy Tasks bot (same SLACK_BOT_TOKEN as slack-todo) finds the
-// person by Slack email = site email. Not in Slack, or Slack is down: the email
-// and the 🔔 still go, and the reason is in this function's logs.
+// person by Slack email = site email and tags them in their own work channel,
+// "#<first name>-work" (#aditya-work): make the channel, /invite the bot, done.
+// No such channel, or the bot isn't in it: a private message from the bot instead.
+// Not in Slack, or Slack is down: the email and the 🔔 still go, and the reason
+// is in this function's logs.
 //
 // Who may send: checked by database functions with the caller's own login —
 // idea_thanks_target / idea_mail_target (stage15a/b SQL) return the address
@@ -104,23 +107,30 @@ async function sendMail(to: string, subject: string, text: string, html: string)
   } catch (e) { return (e as Error)?.message || String(e); }
 }
 
-// a private Slack message from the DU Buddy Tasks bot; null = sent, else why not.
+// "Aditya Kumar" → "#aditya-work" ("" when the name has nothing a channel can be called)
+const workChannel = (name: string) => { const n = name.trim().split(/\s+/)[0].toLowerCase().replace(/[^\p{L}\p{N}_-]/gu, ""); return n ? "#" + n + "-work" : ""; };
+// tags the person in their work channel, else messages them privately; null = sent, else why not.
 // {at} in the text becomes an @mention of the person, so Slack treats it as one of their mentions
-async function slackDM(email: string, text: string, blocks: unknown[]): Promise<string | null> {
+async function slackTell(email: string, channel: string, text: string, blocks: unknown[]): Promise<string | null> {
   const key = Deno.env.get("SLACK_BOT_TOKEN");
   if (!key) return "Slack isn't set up (SLACK_BOT_TOKEN missing)";
   if (!email) return "no email";
   const call = async (method: string, args: Record<string, string>) => {
     const r = await fetch("https://slack.com/api/" + method, { method: "POST", headers: { authorization: "Bearer " + key }, body: new URLSearchParams(args), signal: AbortSignal.timeout(8000) });
-    const j = await r.json();
-    if (!j.ok) throw new Error(method + ": " + j.error);
-    return j;
+    return await r.json();
   };
   try {
     const u = await call("users.lookupByEmail", { email });
+    if (!u.ok) return "users.lookupByEmail: " + u.error;
     const at = (s: string) => s.replace("{at}", "<@" + u.user.id + ">");   // the first one only: ours, before any typed text
-    await call("chat.postMessage", { channel: u.user.id, text: at(text), blocks: at(JSON.stringify(blocks)), unfurl_links: "false", unfurl_media: "false" });
-    return null;
+    const post = (to: string) => call("chat.postMessage", { channel: to, text: at(text), blocks: at(JSON.stringify(blocks)), unfurl_links: "false", unfurl_media: "false" });
+    if (channel) {
+      const c = await post(channel);
+      if (c.ok) return null;
+      if (c.error !== "channel_not_found") console.warn("assign: couldn't post in " + channel + " — " + c.error);   // not_in_channel = invite the bot there
+    }
+    const d = await post(u.user.id);
+    return d.ok ? null : "chat.postMessage: " + d.error;
   } catch (e) { return (e as Error)?.message || String(e); }
 }
 const slackEsc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -206,7 +216,7 @@ Deno.serve(async (req) => {
       + "\n<" + link + "|Open in DU Buddy →>";   // a link, not a button: button presses go to slack-todo
     const [err, slackErr] = await Promise.all([
       prof.email ? sendMail(prof.email, subject, text, html) : Promise.resolve("no email"),
-      slackDM(String(prof.email || ""), "📣 {at} " + slackEsc(job + " “" + item + "” — " + camp), [
+      slackTell(String(prof.email || ""), workChannel(String((prof.profile && prof.profile.displayName) || prof.name || "")), "📣 {at} " + slackEsc(job + " “" + item + "” — " + camp), [
         { type: "section", text: { type: "mrkdwn", text: slackText } },
       ]),
     ]);

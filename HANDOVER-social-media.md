@@ -103,7 +103,7 @@ Data is saved in `space.sx.rivals`. Code: `renderRivals` in `social-space.js`.
 
 ## Slack messages for assigned work (Jan 2027)
 
-- Anyone given work that sends the "assign" email (social cards and tasks, campaign pieces, company studies, weekly topics) also gets a **private Slack message** from the DU Buddy Tasks bot. It's sent by the `idea-mail` Edge Function, action `assign`, with the same `SLACK_BOT_TOKEN` as `slack-todo`.
+- Anyone given work that sends the "assign" email (social cards and tasks, campaign pieces, company studies, weekly topics) is also **tagged in Slack** by the DU Buddy Tasks bot, in their own channel **`#<first name>-work`** (Aditya → `#aditya-work`). To add someone: make the channel and type `/invite @DU Buddy Tasks` in it. Without that channel, the bot messages them privately (Slack shows that under Apps). It's sent by the `idea-mail` Edge Function, action `assign`, with the same `SLACK_BOT_TOKEN` as `slack-todo`.
 - The person is found by **Slack email = site email**. If that fails, the email and the 🔔 still go, and the reason is in the function's logs ("assign: no Slack message").
 - On a social card, the editor and the person posting are told separately (`item.role`): the editor gets the edit date, the poster gets the posting date. Someone already on the card in one role is told when they get the other.
 - It's a link, not a Slack button: button presses go to `slack-todo`, which only knows its own.
