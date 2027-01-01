@@ -497,6 +497,7 @@ function ntfDrawPanel() {
     list.appendChild(it);
   });
   p.appendChild(list);
+  appPhoneHint(p);
   if (ntfCanSend()) {
     var f = ntfEl("div", "ntf-pf"), s = ntfEl("button", "", "📣 Send a notification");
     s.onclick = function () { ntfClosePanel(); ntfOpenComposer(null); };
@@ -514,7 +515,7 @@ async function ntfRefresh() {
 }
 function notifBoot() {
   if (!SUPA || !currentUser()) return;
-  ntfRefresh();
+  ntfRefresh().then(appPhoneBoot);                            /* 📱 app-phone.js: a tapped alert, this phone's alerts */
   if (NTF.timer) clearInterval(NTF.timer);
   NTF.timer = setInterval(function () { if (!document.hidden) ntfRefresh(); }, 3 * 60000);
   if (!NTF.visHooked) {

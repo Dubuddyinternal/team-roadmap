@@ -5,7 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Product Roadmap</title>
 <link rel="icon" type="image/png" href="favicon.png">
-<link rel="apple-touch-icon" href="logo-mark.png">
+<link rel="apple-touch-icon" href="/app/icon-apple.png">
+<!-- 📱 the site as a phone app (app-phone.js, sw.js). It opens on the team last used on this phone -->
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#FFFFFF">
+<meta name="apple-mobile-web-app-title" content="DU Buddy">
+<script>(function(){ try{ var q = new URLSearchParams(location.search), t = (q.get("team")||"").toLowerCase().replace(/[^a-z0-9-]/g,"");
+  if(t) localStorage.setItem("last-team", t);
+  else if(q.get("app")) location.replace("/?team=" + encodeURIComponent(localStorage.getItem("last-team") || "dubuddy")); }catch(_){ } })();</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <!-- Social Media space (social-space.js): the team template's fonts -->
@@ -21,7 +28,8 @@
 <script src="hinglish.js"></script><script src="dictate.js"></script><!-- 🎤 dictation in every text box -->
 <script src="wiki-utm.js"></script>
 <!-- Notifications: the 🔔 bell and pop-ups (notifications.js) -->
-<script src="notifications.js?v=20261103b"></script>
+<script src="notifications.js?v=20270101a"></script>
+<script src="app-phone.js"></script><!-- 📱 phone app: install, alerts, the side menu on phones -->
 <!-- LMS: learning drops (videos, articles, polls, quizzes) — Administration → LMS (lms.js) -->
 <script src="lms.js"></script>
 <!-- "Pitch a product idea" card under Social Media → Ideation (product-pitch.js) -->
@@ -2023,7 +2031,30 @@ body.rail-hidden .rail-open-btn{display:inline-flex;align-items:center;justify-c
   .pane{overflow:visible}
   .head-row{flex-wrap:wrap}
   .pane-head,.tabstrip,.tabpane{padding-left:16px;padding-right:16px}
+  /* the side menu slides in from the left (☰, app-phone.js); the top bar and the tabs are one line each and scroll sideways */
+  .shell .rail,body.rail-hidden .shell .rail{display:flex;position:fixed;inset:0 auto 0 0;width:min(310px,86vw);z-index:400;transform:translateX(-102%);visibility:hidden;transition:transform .2s,visibility .2s;border-right:1px solid var(--line);border-bottom:none}
+  body.rail-drawer .shell .rail{transform:none;visibility:visible;box-shadow:0 0 40px rgba(20,16,12,.28)}
+  body.rail-drawer{overflow:hidden}
+  body.rail-drawer .rail-back{display:block;position:fixed;inset:0;background:rgba(20,16,12,.45);z-index:399}
+  .shell .rail .rail-scroll{overflow-y:auto}
+  .rail #ws-switch,.rail #edu-switch,.rail .mods{flex-direction:column;align-items:stretch;overflow:visible}
+  .rail #ws-switch .ws-kids{display:flex}
+  .rail .ws-item,.rail .mod{min-width:0}
+  .rail-open-btn,body.rail-hidden .rail-open-btn{display:inline-flex;align-items:center;justify-content:center;flex:none;width:40px;height:40px;margin:0}
+  .pane-topbar{position:sticky;top:0;z-index:20;padding:0 0 0 12px;justify-content:flex-start}
+  .pane-topbar .corner-nav-wrap{flex:1;min-width:0;overflow-x:auto;gap:8px;padding:8px 0;scrollbar-width:none}
+  .pane-topbar .corner-nav-wrap::-webkit-scrollbar,.tabstrip::-webkit-scrollbar{display:none}
+  .pane-topbar .corner-nav{white-space:nowrap;flex:none}
+  .pane-topbar #nav-bell{position:sticky;right:56px;margin-left:auto}
+  .pane-topbar #nav-account{position:sticky;right:10px;margin-right:10px}
+  .pane-topbar #nav-account>span:not(.ca-av){display:none}
+  .tabstrip{top:56px;flex-wrap:nowrap;overflow-x:auto;margin-top:8px;scrollbar-width:none}
+  .tabstrip .tab{white-space:nowrap;flex:none}
 }
+.rail-back{display:none}
+.appp-sec{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px}
+.appp-sec p{margin:6px 0 0;font-size:13.5px;color:var(--muted);line-height:1.5}
+.appp-sec .btn{margin:10px 8px 0 0}
 
 /* ===== sidebar row "..." menu ===== */
 .rowmenu-back{position:fixed;inset:0;z-index:430}
@@ -5139,6 +5170,7 @@ button.okri-t:hover{color:var(--indigo)}
       <button class="acct-item" id="acct-perf">📈 My Performance</button>
       <button class="acct-item" id="acct-team">👥 My Team</button>
       <button class="acct-item" id="acct-hr">🗂️ My HR file</button>
+      <button class="acct-item" id="acct-phone">📱 Phone app &amp; alerts</button>
       <button class="acct-item" id="acct-play">🎮 Let’s Play</button>
       <button class="acct-item" id="acct-doclib">📚 Our Wiki</button>
       <button class="acct-item" id="acct-backup" style="display:none" title="Save a copy of all the team's data into your backup folder on this computer">💾 Backup to my folder</button>
@@ -5987,7 +6019,7 @@ async function deletePersonForever(user, afterDone){
 }
 function logout(){
   if(loginAsBackSaved()){ loginAsBack(); return; }   // in someone else's account: Log out = back to mine (never signs them out)
-  SUPA.auth.signOut().catch(()=>{}).then(()=>{
+  appPhoneSignOut().then(()=> SUPA.auth.signOut()).catch(()=>{}).then(()=>{   // this phone stops getting my alerts
     SESSION = null; AUTH_UID = null;
     sessionStorage.removeItem("rm-ok");
     sessionStorage.removeItem("rm-leader");
