@@ -104,7 +104,8 @@ async function sendMail(to: string, subject: string, text: string, html: string)
   } catch (e) { return (e as Error)?.message || String(e); }
 }
 
-// a private Slack message from the DU Buddy Tasks bot; null = sent, else why not
+// a private Slack message from the DU Buddy Tasks bot; null = sent, else why not.
+// {at} in the text becomes an @mention of the person, so Slack treats it as one of their mentions
 async function slackDM(email: string, text: string, blocks: unknown[]): Promise<string | null> {
   const key = Deno.env.get("SLACK_BOT_TOKEN");
   if (!key) return "Slack isn't set up (SLACK_BOT_TOKEN missing)";
@@ -117,7 +118,8 @@ async function slackDM(email: string, text: string, blocks: unknown[]): Promise<
   };
   try {
     const u = await call("users.lookupByEmail", { email });
-    await call("chat.postMessage", { channel: u.user.id, text, blocks: JSON.stringify(blocks), unfurl_links: "false", unfurl_media: "false" });
+    const at = (s: string) => s.replace("{at}", "<@" + u.user.id + ">");   // the first one only: ours, before any typed text
+    await call("chat.postMessage", { channel: u.user.id, text: at(text), blocks: at(JSON.stringify(blocks)), unfurl_links: "false", unfurl_media: "false" });
     return null;
   } catch (e) { return (e as Error)?.message || String(e); }
 }
@@ -199,12 +201,12 @@ Deno.serve(async (req) => {
       + (details ? '<p style="white-space:pre-wrap;background:#FBF6F1;border-radius:8px;padding:10px 12px">' + esc(details) + "</p>" : "")
       + '<p style="margin:20px 0"><a href="' + esc(link) + '" style="background:#E8622B;color:#fff;text-decoration:none;font-weight:700;padding:11px 18px;border-radius:10px;display:inline-block">Open the team app</a></p>'
       + "<p>— The DU Buddy team</p></div>";
-    const slackText = "📣 *" + slackEsc(job) + " “" + slackEsc(item) + "”*\n" + slackEsc([camp, kindL, it.platform, when].filter(Boolean).join(" · "))
+    const slackText = "📣 {at} *" + slackEsc(job) + " “" + slackEsc(item) + "”*\n" + slackEsc([camp, kindL, it.platform, when].filter(Boolean).join(" · "))
       + (details ? "\n>" + slackEsc(details.slice(0, 600)).replace(/\n/g, "\n>") : "")
       + "\n<" + link + "|Open in DU Buddy →>";   // a link, not a button: button presses go to slack-todo
     const [err, slackErr] = await Promise.all([
       prof.email ? sendMail(prof.email, subject, text, html) : Promise.resolve("no email"),
-      slackDM(String(prof.email || ""), "📣 " + slackEsc(job + " “" + item + "” — " + camp), [
+      slackDM(String(prof.email || ""), "📣 {at} " + slackEsc(job + " “" + item + "” — " + camp), [
         { type: "section", text: { type: "mrkdwn", text: slackText } },
       ]),
     ]);
