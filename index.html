@@ -19670,12 +19670,17 @@ function renderContentSocial(){
     taskAssigned: (sp, t, ids)=>{ const me = (currentUser()||{}).id;
       (ids||[]).filter(id=>id && id!==me).forEach(id=> SUPA.functions.invoke("idea-mail", { body: { action:"assign", team:TEAM, user_id:id,
         campaign: ((sp && sp.name) || "Social Media") + " · Tasks", item: { name:t.title, kind:"Task", kindOther:"", date:t.due || "", platform:"", details:t.details || "" } } }).catch(()=>{})); },
-    // someone new on a card: an email + a 🔔 (idea-mail "assign", like a campaign piece)
-    assigned: (sp, c, ids, fmtName)=>{ const me = (currentUser()||{}).id;
-      (ids||[]).filter(id=>id && id!==me).forEach(id=> SUPA.functions.invoke("idea-mail", { body: { action:"assign", team:TEAM, user_id:id,
-        campaign: (sp && sp.name) || "Social Media", item: { name:(c.pre && c.pre.title) || c.idea || "a card", kind:fmtName || "Content", kindOther:"",
-          date:c.scheduled || "", platform:(c.platforms||[c.platform]).map(p=>p==="yt"?"YouTube":p==="ig"?"Instagram":p).join(", "),
-          details:"A card in Content Process" + (c.fromCampaign ? " (from " + c.fromCampaign + ")" : "") + "." } } }).catch(()=>{})); },
+    // a card's new editor / person posting: an email + a 🔔 + a Slack message (idea-mail "assign"). jobs = [{id, role: editor | poster | both}]
+    assigned: (sp, c, jobs, fmtName)=>{ const me = (currentUser()||{}).id;
+      const day = d=> d ? new Date(d+"T00:00:00").toLocaleDateString("en-GB", { weekday:"short", day:"numeric", month:"short" }) : "";
+      (jobs||[]).filter(j=>j.id && j.id!==me).forEach(j=>{
+        const edits = j.role!=="poster";   // the editor's date is the edit date; the other date goes in the details
+        const other = edits ? (c.scheduled ? "Goes live " + day(c.scheduled) + (c.time ? " at " + c.time : "") + "." : "")
+          : [c.time && "Post at " + c.time + ".", c.editor && "Edited by " + c.editor + (c.editDate ? ", " + day(c.editDate) : "") + "."].filter(Boolean).join(" ");
+        SUPA.functions.invoke("idea-mail", { body: { action:"assign", team:TEAM, user_id:j.id,
+          campaign: (sp && sp.name) || "Social Media", item: { name:(c.pre && c.pre.title) || c.idea || "a card", kind:fmtName || "Content", kindOther:"", role:j.role,
+            date:(edits ? c.editDate : c.scheduled) || "", platform:(c.platforms||[c.platform]).map(p=>p==="yt"?"YouTube":p==="ig"?"Instagram":p).join(", "),
+            details:[other, "A card in Content Process" + (c.fromCampaign ? " (from " + c.fromCampaign + ")" : "") + "."].filter(Boolean).join("\n") } } }).catch(()=>{}); }); },
     targets: sp=>SOCIAL_TARGETS[sp.id] || null,
     canEditTargets: ()=>hasPerm("edit_targets"),
     // deleting a Content Process card: Owners and Admins, plus any role given "Delete Social Media cards"
