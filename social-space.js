@@ -3648,7 +3648,7 @@ function openCard(id,showGate,preset){
   const TEAM_=(OPT.teamPeople && OPT.teamPeople()) || [];
   const asg = (Array.isArray(c.ownerIds) && c.ownerIds.length ? c.ownerIds : c.ownerId ? [c.ownerId]
     : String(c.owner||"").split(",").map(n=>(TEAM_.find(p=>p.name.toLowerCase()===n.trim().toLowerCase())||{}).id)).filter(Boolean);
-  const asgAtOpen = asg.slice();
+  const jobsAtOpen = { editor: c.editorId||"", poster: c.posterId||(c.editorId?"":asg[0]||"") };   // who already knows they're on it, and as what
   const markDirty=()=>{ if(dirty) return; dirty=true; const d=$("#dirtyDot"); if(d) d.hidden=false; };
 
   const draw=(kwList0)=>{ let kwList=kwList0;
@@ -4258,8 +4258,12 @@ function openCard(id,showGate,preset){
       if(i>=0) asg.splice(i,1); else asg.push(id); b.classList.toggle("on", i<0); b.setAttribute("aria-pressed", String(i<0)); markDirty(); });
     const sc=$("#saveCard"); if(sc) sc.onclick=()=>{ const was=slotOf(c); read(); if(!c.idea&&!c.pre.title){toast("A card needs an idea or a title");return;}
       persist(); if(save()){ dirty=false; closeDrawer(true);
-        const fresh=asg.filter(id=>!asgAtOpen.includes(id)); if(fresh.length && OPT.assigned) OPT.assigned(SPACE, c, fresh, F.name);
-        toast((isNew?"Card created":"Saved") + (fresh.length?` · ${fresh.map(id=>(TEAM_.find(p=>p.id===id)||{}).name||"").filter(Boolean).join(", ")} told by email + 🔔`:""));
+        // newly the editor or the one posting (someone already on the card in the other role is told too)
+        const newEd=c.editorId&&c.editorId!==jobsAtOpen.editor, newPo=c.posterId&&c.posterId!==jobsAtOpen.poster;
+        const jobs=newEd&&newPo&&c.editorId===c.posterId ? [{id:c.editorId,role:"both"}]
+          : [newEd&&{id:c.editorId,role:"editor"}, newPo&&{id:c.posterId,role:"poster"}].filter(Boolean), fresh=jobs.map(j=>j.id);
+        if(jobs.length && OPT.assigned) OPT.assigned(SPACE, c, jobs, F.name);
+        toast((isNew?"Card created":"Saved") + (fresh.length?` · ${fresh.map(id=>(TEAM_.find(p=>p.id===id)||{}).name||"").filter(Boolean).join(", ")} notified`:""));
         // a post Claude will publish at the slot follows the card's new date / time
         const j=window.PIPE&&PIPE.job(c.id), now=slotOf(c);
         if(j && j.status==="scheduled" && now && (!was || was.iso!==now.iso))

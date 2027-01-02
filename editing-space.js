@@ -82,6 +82,14 @@ p{margin:0} h3,h4{margin:0;letter-spacing:-.018em}
 .mf{padding:12px 20px 16px;border-top:1px solid var(--line);display:flex;gap:8px;flex-wrap:wrap;align-items:center;background:var(--surface-4)}
 .mf input{flex:1;min-width:200px;border:1px solid var(--line-2);border-radius:var(--r-s);padding:7px 10px;font-size:12.5px}
 .donebar{border-radius:var(--r-s);padding:8px 11px;background:var(--good-soft);color:var(--good);font-size:12.5px;font-weight:600}
+.agenda{display:none}
+@media (max-width:820px){ /* a phone: the days as a list instead of a 7-column grid */
+  .cal,.late-bar{display:none} .agenda{display:block}
+  .agenda .ad{font-weight:700;font-size:13px;margin:14px 0 6px} .agenda .ad.t{color:var(--accent-ink)} .agenda .ad.l{color:var(--crit)}
+  .agenda .pc{padding:12px 13px;margin-bottom:7px;border-radius:9px} .agenda .pc b{font-size:14.5px;white-space:normal} .agenda .pc span{font-size:12px}
+  .nav h3{min-width:0} .fsel{margin-left:0!important} .navbtn{width:40px;height:40px} .fsel select,.mf input{font-size:16px;min-height:40px}
+  .mf .btn{flex:1 1 100%;padding:12px;margin-left:0!important} .mf input{flex:1 1 100%}
+}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;font-size:12.5px;font-weight:600;padding:9px 15px;border-radius:999px;z-index:95;opacity:0;pointer-events:none;transition:opacity .18s}
 .toast.on{opacity:1}
 `;
@@ -137,6 +145,11 @@ function draw(){
     const its = list.filter(p=>p.card.editDate===key);
     cells += `<div class="day ${key===t?"today":""} ${key<t?"past":""}"><span class="dn"><span>${d}</span>${its.length?`<span class="n">${its.length} to edit</span>`:""}</span>${its.map(chip).join("")}</div>`;
   }
+  /* the phone's list: what's late first, then this month's days that have videos */
+  const month = list.filter(p=>p.card.editDate.slice(0,7)===MONTH && !late.includes(p)), days = [...new Set(month.map(p=>p.card.editDate))].sort();
+  const agenda = `<div class="agenda">${late.length?`<div class="ad l">⏰ Past the edit date</div>${late.map(chip).join("")}`:""}
+    ${days.map(d=>`<div class="ad ${d===t?"t":""}">${d===t?"Today · ":""}${esc(dlong(d))}</div>${month.filter(p=>p.card.editDate===d).map(chip).join("")}`).join("")}
+    ${all().length&&!days.length&&!late.length?`<div class="empty"><h4>Nothing to edit this month</h4></div>`:""}</div>`;
   const chans = [...new Set(list.map(p=>p.spaceName))];
   B.innerHTML = `
     <div class="bar">
@@ -150,8 +163,9 @@ function draw(){
         <select id="who"><option value="">Everyone</option>${editors.map(([id,n])=>`<option value="${esc(id)}" ${WHO===id?"selected":""}>${esc(n)}${me&&me.id===id?" (me)":""}</option>`).join("")}</select></label>
       <label class="fsel"><input type="checkbox" id="showdone" ${SHOWDONE?"checked":""}> Show edited</label>
     </div>
-    ${late.length?`<div class="late"><b>⏰ ${late.length} past the edit date:</b>${late.map(chip).join("")}</div>`:""}
-    <div style="overflow-x:auto"><div class="grid">
+    ${late.length?`<div class="late late-bar"><b>⏰ ${late.length} past the edit date:</b>${late.map(chip).join("")}</div>`:""}
+    ${agenda}
+    <div class="cal" style="overflow-x:auto"><div class="grid">
       ${["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map(d=>`<div class="dow">${d}</div>`).join("")}${cells}
     </div></div>
     ${all().length ? (chans.length?`<div class="legend">${chans.map(n=>`<span><i style="background:${chanColor(n)}"></i>${esc(n)}</span>`).join("")}</div>`:"")

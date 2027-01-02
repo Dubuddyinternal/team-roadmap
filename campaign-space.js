@@ -1321,7 +1321,7 @@ function notifyOwner(c, it){
   if(!it.ownerId) return;
   it.notifiedAt = new Date().toLocaleString("en-GB",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
   if(OPT.notify) OPT.notify(c, it).then(r=>{
-    if(r && r.sent) toast(`${it.owner} notified — email sent`);
+    if(r && r.sent) toast(`${it.owner} notified — email${r.slacked?" + Slack":""} sent`);
     else if(r && r.belled) toast(`${it.owner} notified in the app (email didn't go: ${r.reason||"unknown"})`);
     else toast(`Saved — couldn't notify ${it.owner}${r&&r.reason?": "+r.reason:""}`);
   });
